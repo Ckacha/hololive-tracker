@@ -1,2 +1,3 @@
 # hololive-tracker
-something to track the streams of hololive members
+
+need better updates i guess

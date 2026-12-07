@@ -1,0 +1,19 @@
+[Unit]
+Description=Hololive unarchived karaoke recorder
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Change User and paths to match your setup on hakos
+User=hololive
+WorkingDirectory=/opt/hololive-tracker
+EnvironmentFile=/opt/hololive-tracker/.env
+ExecStart=/usr/bin/python3 /opt/hololive-tracker/tracker.py
+Restart=always
+RestartSec=30
+# SIGINT lets yt-dlp finish merging the file instead of leaving a broken .part
+KillSignal=SIGINT
+TimeoutStopSec=180
+
+[Install]
+WantedBy=multi-user.target

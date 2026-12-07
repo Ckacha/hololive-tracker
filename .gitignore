@@ -1,0 +1,5 @@
+.env
+state.json
+state.tmp
+downloads/
+__pycache__/
