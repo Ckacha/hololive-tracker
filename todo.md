@@ -6,4 +6,3 @@ idea is a yt-dlp thing on hakos that can both record and upload unarchived kareo
 slack bot sometime ig
 
 maybe a g cal additional thing that can add or text the person who signs up 
-
