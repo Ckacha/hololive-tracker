@@ -5,10 +5,11 @@ import subprocess
 import sys
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 
 import slack_bot
 from config import (
-    API_KEY, DOWNLOAD_DIR, LEAD_MINUTES, MAX_ATTEMPTS, ORG,
+    API_KEY, BOT_ENV, DOWNLOAD_DIR, LEAD_MINUTES, MAX_ATTEMPTS, ORG,
     POLL_SECONDS, RECORD, RECORD_ALL_KARAOKE, STATE_FILE,
 )
 from holodex import fetch_streams, is_karaoke, is_long_running, starts_within
@@ -23,9 +24,18 @@ def load_state() -> dict:
 
 def save_state(state: dict) -> None:
     tmp = STATE_FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp.write_text(json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8") 
     tmp.replace(STATE_FILE)
 
+def git_version() -> str:
+    try:
+        commit = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=Path(__file__).parent, capture_output=True, text=True, timeout=5,
+        ).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        commit = ""
+    return commit or "unknown" 
 
 def main() -> None:
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
@@ -52,6 +62,9 @@ def main() -> None:
     signal.signal(signal.SIGTERM, handle_stop)
     signal.signal(signal.SIGINT, handle_stop)
 
+    version = git_version()
+    log.info("Starting up, %s bot, version %s", BOT_ENV, version)
+    slack_bot.notify_startup(version)  # DELETE THIS WHEN PROD IS READY IDIOT
     if RECORD:
         log.info("Watching org=%s, dir=%s, record_all_karaoke=%s", ORG, DOWNLOAD_DIR, RECORD_ALL_KARAOKE)
     else:

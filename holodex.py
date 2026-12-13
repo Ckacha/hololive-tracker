@@ -14,7 +14,6 @@ UNARCHIVED_WORDS = [
     "ノーアーカイブ", "非アーカイブ", "アーカイブ残らない",
 ]
 
-
 def fetch_streams() -> list[dict]:
     params = {
         "org": ORG,
@@ -26,7 +25,6 @@ def fetch_streams() -> list[dict]:
     req = urllib.request.Request(url, headers={"X-APIKEY": API_KEY, "User-Agent": "hololive-tracker"})
     with urllib.request.urlopen(req, timeout=30) as resp:
         return json.load(resp)
-
 
 def contains_any(text: str, words: list[str]) -> bool:
     text = text.lower()

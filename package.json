@@ -1,0 +1,13 @@
+{
+  "name": "hololive-tracker",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -k -n bot,web -c magenta,cyan \"python tracker.py\" \"npm --prefix web run dev\"",
+    "dev:bot": "python tracker.py",
+    "dev:web": "npm --prefix web run dev",
+    "test:slack": "python tracker.py --test-slack"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}

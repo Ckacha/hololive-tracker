@@ -1,0 +1,100 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { missingAuthSettings } from '../lib/env';
+import { getSession } from '../lib/session';
+
+const user = getSession(Astro.cookies);
+const missing = missingAuthSettings();
+
+const errors: Record<string, string> = {
+	setup: 'Slack sign-in isn\'t configured yet.',
+	denied: 'Sign-in was cancelled.',
+	state: 'Sign-in expired. Try again.',
+	workspace: 'That Slack workspace isn\'t the one the bot lives in.',
+	slack: 'Slack sign-in failed. Check the server log.',
+};
+const error = errors[Astro.url.searchParams.get('error') ?? ''];
+---
+
+# astro is very interstin
+
+<Layout>
+	<main>
+		<header>
+			<h1>Hololive Tracker</h1>
+			<img class="pfp" src="/avatar.png" alt="" width="64" height="64" />
+		</header>
+
+		{error && <p class="error" role="alert">{error}</p>}
+
+		{
+			user ? (
+				<form method="post" action="/auth/logout">
+					Signed in as <strong>{user.name}</strong> · <button class="link" type="submit">Sign out</button>
+				</form>
+			) : missing.length ? (
+				<p class="error">Missing in <code>.env</code>: {missing.join(', ')}</p>
+			) : (
+				<a class="slack-btn" href="/auth/slack">Sign in with Slack</a>
+			)
+		}
+	</main>
+</Layout>
+
+<style>
+	main {
+		max-width: 36rem;
+		margin: 0 auto;
+		padding: 3rem 1.25rem;
+	}
+
+	header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 1.5rem;
+	}
+
+	h1 {
+		margin: 0;
+		font-size: 1.75rem;
+	}
+
+	.pfp {
+		border-radius: 50%;
+	}
+
+	.slack-btn {
+		display: inline-block;
+		background: var(--red);
+		color: #fff;
+		font-weight: 600;
+		text-decoration: none;
+		padding: 0.6rem 1.2rem;
+		border-radius: 0.5rem;
+	}
+
+	.slack-btn:hover {
+		background: var(--red-hover);
+	}
+
+	.link {
+		background: none;
+		border: 0;
+		padding: 0;
+		color: var(--muted);
+		font: inherit;
+		text-decoration: underline;
+		cursor: pointer;
+	}
+
+	.slack-btn:focus-visible,
+	.link:focus-visible {
+		outline: 2px solid var(--gold);
+		outline-offset: 3px;
+	}
+
+	.error {
+		color: var(--red-hover);
+	}
+</style>

@@ -3,7 +3,7 @@ import logging
 import urllib.request
 
 from datetime import datetime, timedelta, timezone
-from config import SLACK_BOT_TOKEN, SLACK_CHANNEL
+from config import BOT_ENV, SLACK_BOT_TOKEN, SLACK_CHANNEL
 from holodex import channel_name, fetch_streams, is_long_running, is_unarchived, scheduled_start
 
 log = logging.getLogger("tracker")
@@ -83,7 +83,16 @@ def notify_karaoke(video: dict, will_record: bool) -> bool:
     if not post_message(build_karaoke_message(video, will_record)):
         return False
     log.info("SLACK %s", video["id"])
-    return True
+    return True 
+
+def notify_startup(version: str) -> bool:
+    if not enabled():
+        return True
+    return post_message({
+        "channel": SLACK_CHANNEL,
+        "text": f":large_green_circle: Started up ({BOT_ENV}), version `{version}`",
+        "unfurl_links": False,
+    })
 
 def send_test_message() -> bool:
     if not enabled():

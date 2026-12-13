@@ -3,3 +3,4 @@ state.json
 state.tmp
 downloads/
 __pycache__/
+node_modules/
