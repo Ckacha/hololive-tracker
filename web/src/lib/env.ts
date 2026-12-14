@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const envFile = process.env.ENV_FILE ?? resolve(process.cwd(), '..', '.env');
+export const REPO_ROOT = resolve(process.cwd(), '..');
+const envFile = process.env.ENV_FILE ?? resolve(REPO_ROOT, '.env');
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 export const BOT_ENV = (process.env.BOT_ENV ?? 'prod').toLowerCase();
@@ -17,6 +18,9 @@ export const SLACK_CLIENT_SECRET = envSetting('SLACK_CLIENT_SECRET');
 export const SLACK_BOT_TOKEN = envSetting('SLACK_BOT_TOKEN');
 export const SITE_URL = envSetting('SITE_URL').replace(/\/$/, '');
 export const SESSION_SECRET = process.env.SESSION_SECRET ?? '';
+export const HOLODEX_API_KEY = process.env.HOLODEX_API_KEY ?? '';
+export const ORG = process.env.ORG ?? 'Hololive';
+export const DB_FILE = resolve(REPO_ROOT, process.env.DB_FILE ?? 'tracker.db');
 
 export function missingAuthSettings(): string[] {
   const missing: string[] = [];

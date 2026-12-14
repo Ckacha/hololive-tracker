@@ -1,10 +1,33 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import { getPrefs, TIMINGS } from '../lib/db';
 import { missingAuthSettings } from '../lib/env';
+import { getMemberGroups, type MemberGroup } from '../lib/members';
 import { getSession } from '../lib/session';
 
 const user = getSession(Astro.cookies);
 const missing = missingAuthSettings();
+const saved = Astro.url.searchParams.has('saved');
+
+const prefs = user ? getPrefs(user.userId) : null;
+const watching = new Set(prefs?.channelIds ?? []);
+const timingOn = (key: string) =>
+	key === 'announce' ? prefs?.onAnnounce : key === 'live' ? prefs?.onLive : prefs?.remindMinutes.includes(Number(key));
+
+let groups: MemberGroup[] = [];
+let membersError = false;
+if (user) {
+	try {
+		groups = await getMemberGroups();
+	} catch (e) {
+		console.error(e);
+		membersError = true;
+	}
+}
+const byId = new Map(groups.flatMap((g) => g.members.map((m) => [m.id, m] as const)));
+const watched = [...watching]
+	.map((id) => byId.get(id) ?? { id, name: id, photo: undefined })
+	.sort((a, b) => a.name.localeCompare(b.name));
 
 const errors: Record<string, string> = {
 	setup: 'Slack sign-in isn\'t configured yet.',
@@ -29,9 +52,76 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 
 		{
 			user ? (
-				<form method="post" action="/auth/logout">
-					Signed in as <strong>{user.name}</strong> · <button class="link" type="submit">Sign out</button>
-				</form>
+				<>
+					<form method="post" action="/auth/logout" class="who">
+						Signed in as <strong>{user.name}</strong> · <button class="link" type="submit">Sign out</button>
+					</form>
+
+					<div class="columns">
+					<section>
+					<h2>When to DM me</h2>
+					<form method="post" action="/settings">
+						<input type="hidden" name="action" value="timings" />
+						{TIMINGS.map((t) => (
+							<label class="opt">
+								<input type="checkbox" name="timing" value={t.key} checked={timingOn(t.key)} />
+								{t.label}
+							</label>
+						))}
+						<button class="btn" type="submit">Save</button>
+						{saved && <span class="ok" role="status">Saved.</span>}
+					</form>
+					</section>
+
+					<section>
+					<h2>Members</h2>
+					{membersError ? (
+						<p class="error">Couldn't load the member list from Holodex. Reload to try again.</p>
+					) : (
+						<details class="picker">
+							<summary>Add a member…</summary>
+							<form method="post" action="/settings" class="picker-list">
+								<input type="hidden" name="action" value="add" />
+								{groups.map((g) => {
+									const left = g.members.filter((m) => !watching.has(m.id));
+									return left.length > 0 && (
+										<div>
+											<h3>{g.name}</h3>
+											{left.map((m) => (
+												<button class="pick" type="submit" name="member" value={m.id}>
+													{m.photo && <img src={m.photo} alt="" width="28" height="28" loading="lazy" />}
+													<span>{m.name}</span>
+												</button>
+											))}
+										</div>
+									);
+								})}
+							</form>
+						</details>
+					)}
+
+					{watched.length === 0 ? (
+						<p class="muted">No members yet.</p>
+					) : (
+						<ul class="watched">
+							{watched.map((m) => (
+								<li>
+									<span class="member">
+										{m.photo && <img src={m.photo} alt="" width="32" height="32" />}
+										{m.name}
+									</span>
+									<form method="post" action="/settings">
+										<input type="hidden" name="action" value="remove" />
+										<input type="hidden" name="member" value={m.id} />
+										<button class="link" type="submit" aria-label={`Remove ${m.name}`}>×</button>
+									</form>
+								</li>
+							))}
+						</ul>
+					)}
+					</section>
+					</div>
+				</>
 			) : missing.length ? (
 				<p class="error">Missing in <code>.env</code>: {missing.join(', ')}</p>
 			) : (
@@ -43,7 +133,7 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 
 <style>
 	main {
-		max-width: 36rem;
+		max-width: 56rem;
 		margin: 0 auto;
 		padding: 3rem 1.25rem;
 	}
@@ -96,5 +186,149 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 
 	.error {
 		color: var(--red-hover);
+	}
+
+	.ok {
+		color: var(--gold);
+		margin-left: 0.6rem;
+	}
+
+	.muted {
+		color: var(--muted);
+	}
+
+	.who {
+		margin-bottom: 1.5rem;
+	}
+
+	.columns {
+		display: grid;
+		grid-template-columns: 16rem 1fr;
+		gap: 2.5rem;
+		align-items: start;
+	}
+
+	@media (max-width: 40rem) {
+		.columns {
+			grid-template-columns: 1fr;
+			gap: 0;
+		}
+	}
+
+	.columns h2 {
+		margin-top: 0;
+	}
+
+	h2 {
+		font-size: 1.1rem;
+		margin: 1.75rem 0 0.6rem;
+	}
+
+	.opt {
+		display: block;
+		padding: 0.15rem 0;
+	}
+
+	input[type='checkbox'] {
+		accent-color: var(--red);
+	}
+
+	.btn {
+		margin-top: 0.6rem;
+		background: var(--red);
+		color: #fff;
+		border: 0;
+		border-radius: 0.4rem;
+		padding: 0.45rem 1rem;
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.btn:hover {
+		background: var(--red-hover);
+	}
+
+	.picker summary {
+		cursor: pointer;
+		padding: 0.45rem 0.7rem;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 0.4rem;
+	}
+
+	.picker-list {
+		max-height: 22rem;
+		overflow-y: auto;
+		margin-top: 0.25rem;
+		padding: 0.25rem 0.5rem 0.5rem;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 0.4rem;
+	}
+
+	h3 {
+		margin: 0.75rem 0 0.25rem;
+		font-size: 0.8rem;
+		font-weight: 600;
+		color: var(--muted);
+	}
+
+	.pick {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		width: 100%;
+		padding: 0.3rem 0.4rem;
+		background: none;
+		border: 0;
+		border-radius: 0.3rem;
+		color: var(--text);
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.pick:hover {
+		background: var(--surface-2);
+	}
+
+	.pick img,
+	.member img {
+		border-radius: 50%;
+		flex: none;
+	}
+
+	.member {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+	}
+
+	.watched {
+		list-style: none;
+		padding: 0;
+		margin: 1rem 0 0;
+	}
+
+	.watched li {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		padding: 0.4rem 0;
+		border-bottom: 1px solid var(--border);
+	}
+
+	.watched .link {
+		font-size: 1.2rem;
+		text-decoration: none;
+		padding: 0 0.4rem;
+	}
+
+	.btn:focus-visible,
+	.picker summary:focus-visible,
+	.pick:focus-visible {
+		outline: 2px solid var(--gold);
+		outline-offset: 2px;
 	}
 </style>
