@@ -1,18 +1,21 @@
 ---
+import TimingFields from '../components/TimingFields.astro';
 import Layout from '../layouts/Layout.astro';
-import { getPrefs, TIMINGS } from '../lib/db';
+import { getPrefs } from '../lib/db';
 import { missingAuthSettings } from '../lib/env';
 import { getMemberGroups, type MemberGroup } from '../lib/members';
+import { JAPANESE_NAMES, searchText } from '../lib/search';
 import { getSession } from '../lib/session';
+import { describeTimings, type Timings } from '../lib/timings';
 
 const user = getSession(Astro.cookies);
 const missing = missingAuthSettings();
-const saved = Astro.url.searchParams.has('saved');
-
+const saved = Astro.url.searchParams.get('saved');
+const added = Astro.url.searchParams.get('added');
+const removed = Astro.url.searchParams.get('removed');
 const prefs = user ? getPrefs(user.userId) : null;
-const watching = new Set(prefs?.channelIds ?? []);
-const timingOn = (key: string) =>
-	key === 'announce' ? prefs?.onAnnounce : key === 'live' ? prefs?.onLive : prefs?.remindMinutes.includes(Number(key));
+const watching = new Set(prefs?.watches.map((w) => w.channelId) ?? []);
+const ownTimings = new Map(prefs?.watches.map((w) => [w.channelId, w.timings]) ?? []);
 
 let groups: MemberGroup[] = [];
 let membersError = false;
@@ -26,8 +29,23 @@ if (user) {
 }
 const byId = new Map(groups.flatMap((g) => g.members.map((m) => [m.id, m] as const)));
 const watched = [...watching]
-	.map((id) => byId.get(id) ?? { id, name: id, photo: undefined })
+	.map((id) => ({ ...(byId.get(id) ?? { id, name: id, photo: undefined }), own: ownTimings.get(id) ?? null }))
 	.sort((a, b) => a.name.localeCompare(b.name));
+
+const nameOf = (id: string) => byId.get(id)?.name ?? id;
+const dmLine = (name: string, t: Timings) =>
+	describeTimings(t) === 'no DMs' ? `You won't get DMs about ${name}.` : `You'll get DMs about ${name} ${describeTimings(t)}.`;
+const onDefault = watched.filter((m) => !m.own).map((m) => m.name);
+const confirmDefaults = !prefs ? '' : onDefault.length === 0
+	? 'Saved. No members use these times yet; add some on the right.'
+	: `Saved. ${dmLine(onDefault.join(', '), prefs.defaults)}`;
+const confirmMember = (m: (typeof watched)[number]) => `Saved. ${dmLine(m.name, m.own ?? prefs!.defaults)}`;
+const addedMember = added ? watched.find((m) => m.id === added) : undefined;
+const confirmMembers = addedMember
+	? `Added ${addedMember.name}. ${dmLine(addedMember.name, addedMember.own ?? prefs!.defaults)}`
+	: removed
+		? `Removed ${nameOf(removed)}. No more DMs about them.`
+		: '';
 
 const errors: Record<string, string> = {
 	setup: 'Slack sign-in isn\'t configured yet.',
@@ -39,13 +57,22 @@ const errors: Record<string, string> = {
 const error = errors[Astro.url.searchParams.get('error') ?? ''];
 ---
 
-# astro is very interstin
-
 <Layout>
 	<main>
 		<header>
-			<h1>Hololive Tracker</h1>
-			<img class="pfp" src="/avatar.png" alt="" width="64" height="64" />
+			<div class="brand">
+				<img class="pfp" src="/avatar.png" alt="" width="64" height="64" />
+				<h1>Hololive Tracker</h1>
+			</div>
+			{user && (
+				<form method="post" action="/auth/logout" class="who">
+					{user.picture && <img class="pfp" src={user.picture} alt="" width="40" height="40" />}
+					<div>
+						<div>Signed in as <strong>{user.name}</strong></div>
+						<button class="link" type="submit">Sign out</button>
+					</div>
+				</form>
+			)}
 		</header>
 
 		{error && <p class="error" role="alert">{error}</p>}
@@ -53,34 +80,29 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 		{
 			user ? (
 				<>
-					<form method="post" action="/auth/logout" class="who">
-						Signed in as <strong>{user.name}</strong> · <button class="link" type="submit">Sign out</button>
-					</form>
-
+					<p class="intro">
+						Pick the members you want to follow. When one of them schedules a stream, the bot sends you a
+						Slack DM at the times you choose under Notifications. To use different times for one member,
+						open the ▾ menu under their name.
+					</p>
 					<div class="columns">
 					<section>
-					<h2>When to DM me</h2>
+					<h2>Notifications</h2>
 					<form method="post" action="/settings">
 						<input type="hidden" name="action" value="timings" />
-						{TIMINGS.map((t) => (
-							<label class="opt">
-								<input type="checkbox" name="timing" value={t.key} checked={timingOn(t.key)} />
-								{t.label}
-							</label>
-						))}
+						{prefs && <TimingFields timings={prefs.defaults} />}
 						<button class="btn" type="submit">Save</button>
-						{saved && <span class="ok" role="status">Saved.</span>}
+						{saved === '1' && <p class="ok" role="status">{confirmDefaults}</p>}
 					</form>
 					</section>
 
 					<section>
 					<h2>Members</h2>
-					{membersError ? (
-						<p class="error">Couldn't load the member list from Holodex. Reload to try again.</p>
-					) : (
-						<details class="picker">
-							<summary>Add a member…</summary>
-							<form method="post" action="/settings" class="picker-list">
+					{confirmMembers && <p class="ok" role="status">{confirmMembers}</p>}
+					{!membersError && (
+						<details class="all">
+							<summary>See all members</summary>
+							<form method="post" action="/settings">
 								<input type="hidden" name="action" value="add" />
 								{groups.map((g) => {
 									const left = g.members.filter((m) => !watching.has(m.id));
@@ -105,20 +127,61 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 					) : (
 						<ul class="watched">
 							{watched.map((m) => (
-								<li>
-									<span class="member">
-										{m.photo && <img src={m.photo} alt="" width="32" height="32" />}
-										{m.name}
-									</span>
-									<form method="post" action="/settings">
-										<input type="hidden" name="action" value="remove" />
-										<input type="hidden" name="member" value={m.id} />
-										<button class="link" type="submit" aria-label={`Remove ${m.name}`}>×</button>
-									</form>
+								<li id={`m-${m.id}`}>
+									<div class="row">
+										<span class="member">
+											{m.photo && <img src={m.photo} alt="" width="32" height="32" />}
+											{m.name}
+										</span>
+										<form method="post" action="/settings">
+											<input type="hidden" name="action" value="remove" />
+											<input type="hidden" name="member" value={m.id} />
+											<button class="link" type="submit" aria-label={`Remove ${m.name}`}>×</button>
+										</form>
+									</div>
+									<details class="when" open={saved === m.id}>
+										<summary>
+											{m.own ? describeTimings(m.own) : `Default (${describeTimings(prefs!.defaults)})`}
+										</summary>
+										<form method="post" action="/settings" class="when-form">
+											<input type="hidden" name="action" value="member_timings" />
+											<input type="hidden" name="member" value={m.id} />
+											<TimingFields timings={m.own ?? prefs!.defaults} />
+											<div class="when-buttons">
+												<button class="btn" type="submit">Save for {m.name}</button>
+												{m.own && <button class="link" type="submit" name="reset" value="1">Use default</button>}
+												{saved === m.id && <p class="ok" role="status">{confirmMember(m)}</p>}
+											</div>
+										</form>
+									</details>
 								</li>
 							))}
 						</ul>
 					)}
+
+
+					{membersError ? (
+						<p class="error">Couldn't load the member list from Holodex. Reload to try again.</p>
+					) : (
+						<>
+						<label class="add-label" for="member-search">Add more members</label>
+						<input id="member-search" type="search" placeholder="Search members (English, 日本語, Bahasa Indonesia)…" 
+							autocomplete="off" />
+						<form method="post" action="/settings" class="results" id="member-results">
+							<input type="hidden" name="action" value="add" />
+							{groups.flatMap((g) => g.members.filter((m) => !watching.has(m.id)).map((m) => (
+								<button class="pick" type="submit" name="member" value={m.id}
+									data-search={searchText([m.name, m.channelName, g.name, ...(JAPANESE_NAMES[m.name] ?? [])])}>
+									{m.photo && <img src={m.photo} alt="" width="28" height="28" loading="lazy" />}
+									<span>{m.name}</span>
+									<small>{g.name}</small>
+								</button>
+							)))}
+							<p class="muted none" hidden>No matches.</p>
+						</form>
+						</>
+					)}
+
 					</section>
 					</div>
 				</>
@@ -131,6 +194,31 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 	</main>
 </Layout>
 
+<script>
+	import { normalize } from '../lib/search';
+
+	// Type to search; shows the first 8 matches. Click one to add them.
+	const search = document.querySelector<HTMLInputElement>('#member-search');
+	const results = document.querySelector<HTMLElement>('#member-results');
+	if (search && results) {
+		const picks = [...results.querySelectorAll<HTMLElement>('.pick')];
+		const none = results.querySelector<HTMLElement>('.none');
+		const update = () => {
+			const q = normalize(search.value);
+			let shown = 0;
+			for (const p of picks) {
+				const match = q !== '' && shown < 8 && (p.dataset.search ?? '').includes(q);
+				p.hidden = !match;
+				if (match) shown++;
+			}
+			results.hidden = q === '';
+			if (none) none.hidden = shown > 0;
+		};
+		search.addEventListener('input', update);
+		update();
+	}
+</script>
+
 <style>
 	main {
 		max-width: 56rem;
@@ -142,12 +230,21 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		margin-bottom: 1.5rem;
+		gap: 1rem;
+		flex-wrap: wrap;
+		margin-bottom: 2rem;
+	}
+
+	.brand {
+		display: flex;
+		align-items: center;
+		gap: 0.9rem;
 	}
 
 	h1 {
 		margin: 0;
-		font-size: 1.75rem;
+		font-size: 3rem;
+		line-height: 1.1;
 	}
 
 	.pfp {
@@ -190,7 +287,21 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 
 	.ok {
 		color: var(--gold);
-		margin-left: 0.6rem;
+		margin: 0.5rem 0 0.75rem;
+		animation: fade-out 1s ease 5s forwards;
+	}
+
+	@keyframes fade-out {
+		to {
+			opacity: 0;
+			visibility: hidden;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.ok {
+			animation-duration: 0.01s;
+		}
 	}
 
 	.muted {
@@ -198,7 +309,11 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 	}
 
 	.who {
-		margin-bottom: 1.5rem;
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		font-size: 0.9rem;
+		text-align: right;
 	}
 
 	.columns {
@@ -224,14 +339,7 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 		margin: 1.75rem 0 0.6rem;
 	}
 
-	.opt {
-		display: block;
-		padding: 0.15rem 0;
-	}
 
-	input[type='checkbox'] {
-		accent-color: var(--red);
-	}
 
 	.btn {
 		margin-top: 0.6rem;
@@ -249,30 +357,74 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 		background: var(--red-hover);
 	}
 
-	.picker summary {
-		cursor: pointer;
-		padding: 0.45rem 0.7rem;
-		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: 0.4rem;
-	}
-
-	.picker-list {
-		max-height: 22rem;
-		overflow-y: auto;
-		margin-top: 0.25rem;
-		padding: 0.25rem 0.5rem 0.5rem;
-		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: 0.4rem;
-	}
-
 	h3 {
 		margin: 0.75rem 0 0.25rem;
 		font-size: 0.8rem;
 		font-weight: 600;
 		color: var(--muted);
 	}
+
+	.all {
+		margin-bottom: 1rem;
+	}
+
+	.add-label {
+		display: block;
+		margin: 1.25rem 0 0.4rem;
+		font-weight: 600;
+	}
+
+	.all summary {
+		cursor: pointer;
+		color: var(--muted);
+	}
+
+	.all form {
+		max-height: 24rem;
+		overflow-y: auto;
+		margin-top: 0.5rem;
+		padding: 0 0.25rem 0.5rem;
+		border: 1px solid var(--border);
+		border-radius: 0.4rem;
+		background: var(--surface);
+	}
+
+	#member-search {
+		width: 100%;
+		padding: 0.5rem 0.7rem;
+		background: var(--surface);
+		color: var(--text);
+		border: 1px solid var(--border);
+		border-radius: 0.4rem;
+		font: inherit;
+	}
+
+	.results {
+		margin-top: 0.25rem;
+		padding: 0.25rem;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 0.4rem;
+	}
+
+	.results[hidden],
+	.pick[hidden],
+	.none[hidden] {
+		display: none;
+	}
+
+	.none {
+		margin: 0.4rem;
+	}
+
+	.pick small {
+		margin-left: auto;
+		color: var(--muted);
+		font-size: 0.75rem;
+	}
+
+
+
 
 	.pick {
 		display: flex;
@@ -312,11 +464,50 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 	}
 
 	.watched li {
+		padding: 0.5rem 0;
+		border-bottom: 1px solid var(--border);
+	}
+
+	.row {
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		padding: 0.4rem 0;
-		border-bottom: 1px solid var(--border);
+	}
+
+	.intro {
+		color: var(--muted);
+		margin: 0 0 2rem;
+		max-width: 44rem;
+	}
+
+	.when {
+		margin: 0.25rem 0 0 2.6rem;
+		font-size: 0.9rem;
+	}
+
+	.when summary {
+		cursor: pointer;
+		color: var(--muted);
+	}
+
+	.when summary:focus-visible {
+		outline: 2px solid var(--gold);
+		outline-offset: 2px;
+	}
+
+	.when-form {
+		margin-top: 0.5rem;
+		padding: 0.75rem;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 0.4rem;
+	}
+
+	.when-buttons {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		flex-wrap: wrap;
 	}
 
 	.watched .link {
@@ -326,7 +517,8 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 	}
 
 	.btn:focus-visible,
-	.picker summary:focus-visible,
+	.all summary:focus-visible,
+	#member-search:focus-visible,
 	.pick:focus-visible {
 		outline: 2px solid var(--gold);
 		outline-offset: 2px;

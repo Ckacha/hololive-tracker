@@ -1,26 +1,19 @@
 import { DatabaseSync } from 'node:sqlite';
 import { DB_FILE } from './env';
 import type { SlackUser } from './session';
+import { NO_TIMINGS, type Timings } from './timings';
 
-export const TIMINGS = [
-  { key: 'announce', label: 'When it\'s posted on YouTube' },
-  { key: '120', label: '2 hours before' },
-  { key: '60', label: '1 hour before' },
-  { key: '30', label: '30 minutes before' },
-  { key: 'live', label: 'When it goes live' },
-] as const;
-
-export interface Timings {
-  onAnnounce: boolean;
-  onLive: boolean;
-  remindMinutes: number[];
+export interface Watch {
+  channelId: string;
+  timings: Timings | null;
 }
 
-export interface Prefs extends Timings {
-  channelIds: string[];
+export interface Prefs {
+  defaults: Timings;
+  watches: Watch[];
 }
 
-export const DEFAULT_TIMINGS: Timings = { onAnnounce: false, onLive: false, remindMinutes: [] };
+export const DEFAULT_TIMINGS: Timings = NO_TIMINGS;
 
 let db: DatabaseSync | undefined;
 
@@ -40,28 +33,48 @@ function open(): DatabaseSync {
       updated_at     TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS watches (
-      user_id    TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-      channel_id TEXT NOT NULL,                     -- YouTube channel ID, as Holodex uses
+      user_id        TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+      channel_id     TEXT NOT NULL,                 -- YouTube channel ID, as Holodex uses
+      on_announce    INTEGER,                       -- these three: NULL = use the user's defaults
+      on_live        INTEGER,
+      remind_minutes TEXT,
       PRIMARY KEY (user_id, channel_id)
     );
   `);
+  
+  const cols = new Set((db.prepare('PRAGMA table_info(watches)').all() as { name: string }[]).map((c) => c.name));
+  for (const [col, type] of [['on_announce', 'INTEGER'], ['on_live', 'INTEGER'], ['remind_minutes', 'TEXT']]) {
+    if (!cols.has(col)) db.exec(`ALTER TABLE watches ADD COLUMN ${col} ${type}`);
+  }
   return db;
+}
+
+type TimingRow = { on_announce: number | null; on_live: number | null; remind_minutes: string | null };
+
+function rowToTimings(r: TimingRow): Timings {
+  return {
+    onAnnounce: r.on_announce === 1,
+    onLive: r.on_live === 1,
+    remindMinutes: (r.remind_minutes ?? '').split(',').filter(Boolean).map(Number),
+  };
+}
+
+function timingValues(t: Timings): [number, number, string] {
+  return [t.onAnnounce ? 1 : 0, t.onLive ? 1 : 0, t.remindMinutes.join(',')];
 }
 
 export function getPrefs(userId: string): Prefs {
   const d = open();
-  const row = d.prepare('SELECT on_announce, on_live, remind_minutes FROM users WHERE user_id = ?').get(userId) as
-    | { on_announce: number; on_live: number; remind_minutes: string }
+  const user = d.prepare('SELECT on_announce, on_live, remind_minutes FROM users WHERE user_id = ?').get(userId) as
+    | TimingRow
     | undefined;
-  const watches = d.prepare('SELECT channel_id FROM watches WHERE user_id = ?').all(userId) as { channel_id: string }[];
-  const timings: Timings = row
-    ? {
-        onAnnounce: row.on_announce === 1,
-        onLive: row.on_live === 1,
-        remindMinutes: row.remind_minutes.split(',').filter(Boolean).map(Number),
-      }
-    : DEFAULT_TIMINGS;
-  return { ...timings, channelIds: watches.map((w) => w.channel_id) };
+  const rows = d
+    .prepare('SELECT channel_id, on_announce, on_live, remind_minutes FROM watches WHERE user_id = ?')
+    .all(userId) as (TimingRow & { channel_id: string })[];
+  return {
+    defaults: user ? rowToTimings(user) : DEFAULT_TIMINGS,
+    watches: rows.map((r) => ({ channelId: r.channel_id, timings: r.on_announce === null ? null : rowToTimings(r) })),
+  };
 }
 
 function ensureUser(d: DatabaseSync, user: SlackUser): void {
@@ -69,19 +82,35 @@ function ensureUser(d: DatabaseSync, user: SlackUser): void {
     INSERT INTO users (user_id, team_id, name, on_announce, on_live, remind_minutes, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(user_id) DO UPDATE SET team_id = excluded.team_id, name = excluded.name
-  `).run(
-    user.userId, user.teamId, user.name,
-    DEFAULT_TIMINGS.onAnnounce ? 1 : 0, DEFAULT_TIMINGS.onLive ? 1 : 0,
-    DEFAULT_TIMINGS.remindMinutes.join(','), new Date().toISOString(),
-  );
+  `).run(user.userId, user.teamId, user.name, ...timingValues(DEFAULT_TIMINGS), new Date().toISOString());
+}
+
+export function registerUser(user: SlackUser): boolean {
+  const d = open();
+  const existed = d.prepare('SELECT 1 FROM users WHERE user_id = ?').get(user.userId) !== undefined;
+  ensureUser(d, user);
+  return !existed;
+}
+
+export function deleteUser(userId: string): void {
+  const d = open();
+  d.prepare('DELETE FROM watches WHERE user_id = ?').run(userId);
+  d.prepare('DELETE FROM users WHERE user_id = ?').run(userId);
 }
 
 export function saveTimings(user: SlackUser, t: Timings): void {
   const d = open();
   ensureUser(d, user);
   d.prepare('UPDATE users SET on_announce = ?, on_live = ?, remind_minutes = ?, updated_at = ? WHERE user_id = ?').run(
-    t.onAnnounce ? 1 : 0, t.onLive ? 1 : 0, t.remindMinutes.join(','), new Date().toISOString(), user.userId,
+    ...timingValues(t), new Date().toISOString(), user.userId,
   );
+}
+
+export function saveWatchTimings(user: SlackUser, channelId: string, t: Timings | null): void {
+  const values = t ? timingValues(t) : [null, null, null];
+  open()
+    .prepare('UPDATE watches SET on_announce = ?, on_live = ?, remind_minutes = ? WHERE user_id = ? AND channel_id = ?')
+    .run(...values, user.userId, channelId);
 }
 
 export function addWatch(user: SlackUser, channelId: string): void {

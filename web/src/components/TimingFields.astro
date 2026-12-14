@@ -1,0 +1,66 @@
+---
+import { CUSTOM_MAX_MINUTES, customOf, isOn, TIMINGS, type Timings } from '../lib/timings';
+
+interface Props {
+	timings: Timings;
+}
+const { timings } = Astro.props;
+const custom = customOf(timings);
+---
+
+{TIMINGS.map((t) => (
+	<label class="opt">
+		<input type="checkbox" name="timing" value={t.key} checked={isOn(timings, t.key)} />
+		{t.label}
+	</label>
+))}
+<label class="opt custom">
+	Custom:
+	<input type="number" name="custom_amount" min="1" max={CUSTOM_MAX_MINUTES / 60} step="1"
+		value={custom.amount} aria-label="Custom amount" />
+	<select name="custom_unit" aria-label="Custom unit">
+		<option value="hours" selected={custom.unit === 'hours'}>hours</option>
+		<option value="days" selected={custom.unit === 'days'}>days</option>
+	</select>
+	before
+</label>
+
+<style>
+	.opt {
+		display: block;
+		padding: 0.15rem 0;
+	}
+
+	input[type='checkbox'] {
+		accent-color: var(--red);
+	}
+
+	.custom {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		flex-wrap: wrap;
+	}
+
+	.custom input,
+	.custom select {
+		padding: 0.25rem 0.4rem;
+		background: var(--surface);
+		color: var(--text);
+		border: 1px solid var(--border);
+		border-radius: 0.3rem;
+		font: inherit;
+	}
+
+	.custom input {
+		width: 4.5rem;
+	}
+
+	.custom input:focus-visible,
+	.custom select:focus-visible {
+		outline: 2px solid var(--gold);
+		outline-offset: 2px;
+	}
+
+</style>
+

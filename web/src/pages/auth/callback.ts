@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
+import { registerUser } from '../../lib/db';
 import { setSession } from '../../lib/session';
-import { botTeam, userFromCode } from '../../lib/slack';
+import { botTeam, sendDm, userFromCode, welcomeText } from '../../lib/slack';
 
 export const GET: APIRoute = async ({ url, cookies, redirect }) => {
   const code = url.searchParams.get('code');
@@ -12,10 +13,14 @@ export const GET: APIRoute = async ({ url, cookies, redirect }) => {
   if (!code || !state || state !== expected) return redirect('/?error=state');
 
   try {
-    const user = await userFromCode(code);
+    const { user, teamDomain } = await userFromCode(code);
     const team = await botTeam();
     if (team && user.teamId !== team) return redirect('/?error=workspace');
     setSession(cookies, user);
+
+    if (registerUser(user)) {
+      sendDm(user.userId, welcomeText(user.name, teamDomain)).catch((e) => console.error('Welcome DM failed:', e));
+    }
     return redirect('/');
   } catch (e) {
     console.error('Slack sign-in failed:', e);

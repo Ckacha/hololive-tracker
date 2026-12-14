@@ -20,6 +20,12 @@ const { title = 'Hololive Tracker' } = Astro.props;
 </html>
 
 <style is:global>
+	@font-face {
+		font-family: 'MonaKo';
+		src: url('/fonts/MonaKo.ttf') format('truetype');
+		font-display: swap;
+	}
+
 	:root {
 		--bg: #141017;
 		--surface: #22171d;
@@ -45,10 +51,14 @@ const { title = 'Hololive Tracker' } = Astro.props;
 		min-height: 100%;
 	}
 
+	html {
+		font-size: 112.5%;
+	}
+
 	body {
 		background: var(--bg);
 		color: var(--text);
-		font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+		font-family: 'MonaKo', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 		line-height: 1.5;
 	}
 

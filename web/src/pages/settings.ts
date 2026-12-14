@@ -1,9 +1,8 @@
 import type { APIRoute } from 'astro';
-import { addWatch, removeWatch, saveTimings, TIMINGS } from '../lib/db';
+import { addWatch, removeWatch, saveTimings, saveWatchTimings } from '../lib/db';
 import { getMemberGroups } from '../lib/members';
 import { getSession } from '../lib/session';
-
-const REMIND_OPTIONS = new Set<string>(TIMINGS.map((t) => t.key).filter((k) => /^\d+$/.test(k)));
+import { parseTimings } from '../lib/timings';
 
 export const POST: APIRoute = async ({ request, cookies, redirect }) => {
   const user = getSession(cookies);
@@ -14,25 +13,26 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
   const member = String(form.get('member') ?? '');
 
   if (action === 'timings') {
-    const picked = new Set(form.getAll('timing').map(String));
-    saveTimings(user, {
-      onAnnounce: picked.has('announce'),
-      onLive: picked.has('live'),
-      remindMinutes: [...picked].filter((t) => REMIND_OPTIONS.has(t)).map(Number).sort((a, b) => b - a),
-    });
+    saveTimings(user, parseTimings(form));
     return redirect('/?saved=1');
+  }
+
+  if (action === 'member_timings' && member) {
+    saveWatchTimings(user, member, form.has('reset') ? null : parseTimings(form));
+    return redirect(`/?saved=${encodeURIComponent(member)}#m-${encodeURIComponent(member)}`);
   }
 
   if (action === 'add' && member) {
     // weird id halluciation happens sometimes hrmmm
     const known = (await getMemberGroups()).some((g) => g.members.some((m) => m.id === member));
-    if (known) addWatch(user, member);
-    return redirect('/');
+    if (!known) return redirect('/');
+    addWatch(user, member);
+    return redirect(`/?added=${encodeURIComponent(member)}`);
   }
 
   if (action === 'remove' && member) {
     removeWatch(user, member);
-    return redirect('/');
+    return redirect(`/?removed=${encodeURIComponent(member)}`);
   }
 
   return redirect('/');

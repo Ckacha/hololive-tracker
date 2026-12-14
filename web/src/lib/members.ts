@@ -3,6 +3,7 @@ import { HOLODEX_API_KEY, ORG } from './env';
 export interface Member {
   id: string;
   name: string;
+  channelName: string;
   photo?: string;
 }
 
@@ -55,6 +56,7 @@ export async function getMemberGroups(): Promise<MemberGroup[]> {
     list.push({
       id: c.id,
       name: c.english_name || c.name,
+      channelName: c.name,
       photo: c.photo?.replace(/=s\d+-/, '=s88-') ?? undefined,
     });
     byGroup.set(c.group, list);
