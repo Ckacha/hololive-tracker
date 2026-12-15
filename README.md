@@ -1,3 +1,15 @@
 # hololive-tracker
 
-need better updates i guess
+A Slack bot that posts Hololive karaoke streams to a channel and DMs you when the members you follow stream. Pick members and reminder times at [holotrack.ckacha.dev](https://holotrack.ckacha.dev).
+
+## How it's made
+
+- Slack bot: tracker.py polls the [Holodex](https://holodex.net) API every 2 minutes.
+- Astro(https://astro.build) Web Page: Sign in with Slack + settings saved in sqlite which is shared with the bot.
+
+## Run it locally
+
+1. Install Python 3.11+ and Node 22.23+.
+2. Copy `.env.example` to `.env` and fill in your Holodex key and dev Slack app details.
+3. Run `npm install` and `npm install --prefix web`.
+4. Run `npm run dev`, then open https://localhost:4321.
