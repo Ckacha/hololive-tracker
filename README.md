@@ -1,6 +1,8 @@
 # hololive-tracker
 
-A Slack bot that posts Hololive karaoke streams to a channel and DMs you when the members you follow stream. Pick members and reminder times at [holotrack.ckacha.dev](https://holotrack.ckacha.dev).
+A Slack bot that posts Hololive karaoke streams to a channel and DMs you when the members you follow stream. Pick members and reminder times at [holotrack.ckacha.dev](https://holotrack.ckacha.dev)
+
+Right now its mainly something that you can use to keep track of certain livestreams, but I eventually want to try and make it so that I can automatically download unarchived karaokes (which is the reason why #unarchived-holo-karaokes exits :p)
 
 ## How it's made
 
