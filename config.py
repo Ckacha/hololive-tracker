@@ -26,6 +26,8 @@ MAX_ATTEMPTS = int(os.environ.get("MAX_ATTEMPTS", "3"))
 CHANNEL_IDS = {c.strip() for c in os.environ.get("CHANNEL_IDS", "").split(",") if c.strip()}
 LOOKAHEAD_HOURS = int(os.environ.get("LOOKAHEAD_HOURS", "48"))
 BOT_ENV = os.environ.get("BOT_ENV", "prod").lower()
+DB_FILE = Path(__file__).parent / os.environ.get("DB_FILE", "tracker.db")
+DM_LOOKAHEAD_HOURS = 7 * 24
 
 def _slack_setting(name: str) -> str:
     value = os.environ.get(f"{BOT_ENV.upper()}_{name}", "")

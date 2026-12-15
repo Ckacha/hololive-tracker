@@ -3,7 +3,7 @@ import urllib.parse
 import urllib.request
 
 from datetime import datetime, timezone
-from config import API_KEY, CHANNEL_IDS, LOOKAHEAD_HOURS, ORG
+from config import API_KEY, CHANNEL_IDS, DM_LOOKAHEAD_HOURS, LOOKAHEAD_HOURS, ORG
 
 HOLODEX_LIVE_URL = "https://holodex.net/api/v2/live"
 
@@ -18,8 +18,8 @@ def fetch_streams() -> list[dict]:
     params = {
         "org": ORG,
         "type": "stream",
-        "include": "description",
-        "max_upcoming_hours": str(LOOKAHEAD_HOURS),
+        "include": "description,mentions",
+        "max_upcoming_hours": str(max(LOOKAHEAD_HOURS, DM_LOOKAHEAD_HOURS)),
     }
     url = f"{HOLODEX_LIVE_URL}?{urllib.parse.urlencode(params)}"
     req = urllib.request.Request(url, headers={"X-APIKEY": API_KEY, "User-Agent": "hololive-tracker"})
@@ -62,6 +62,12 @@ def starts_within(video: dict, minutes: int) -> bool:
     if start is None:
         return False
     return (start - datetime.now(timezone.utc)).total_seconds() <= minutes * 60
+
+
+def starts_after(video: dict, hours: int) -> bool:
+    start = scheduled_start(video)
+    return video.get("status") != "live" and start is not None and \
+        (start - datetime.now(timezone.utc)).total_seconds() > hours * 3600
 
 
 def channel_name(video: dict) -> str:

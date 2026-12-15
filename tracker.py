@@ -7,12 +7,13 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+import member_dms
 import slack_bot
 from config import (
-    API_KEY, BOT_ENV, DOWNLOAD_DIR, LEAD_MINUTES, MAX_ATTEMPTS, ORG,
+    API_KEY, BOT_ENV, DOWNLOAD_DIR, LEAD_MINUTES, LOOKAHEAD_HOURS, MAX_ATTEMPTS, ORG,
     POLL_SECONDS, RECORD, RECORD_ALL_KARAOKE, STATE_FILE,
 )
-from holodex import fetch_streams, is_karaoke, is_long_running, starts_within
+from holodex import fetch_streams, is_karaoke, is_long_running, starts_after, starts_within
 from recorder import should_record, start_download
 
 log = logging.getLogger("tracker")
@@ -90,9 +91,17 @@ def main() -> None:
             log.warning("Holodex fetch failed: %s", e)
             streams = []
 
+        if slack_bot.SLACK_BOT_TOKEN:
+            try:
+                member_dms.notify_followers(streams)
+            except Exception as e:
+                log.warning("Member DMs failed: %s", e)
+
         for video in streams:
             vid = video.get("id")
             if not vid or is_long_running(video) or not is_karaoke(video):
+                continue
+            if starts_after(video, LOOKAHEAD_HOURS):
                 continue
             if vid not in state["notified"]:
                 if slack_bot.notify_karaoke(video, should_record(video)):

@@ -62,15 +62,39 @@ export async function sendDm(userId: string, text: string): Promise<void> {
   });
 }
 
-export function welcomeText(name: string, teamDomain?: string): string {
-  const manage = teamDomain ? `https://${teamDomain}.slack.com/apps/manage` : 'https://slack.com/apps/manage';
+export function manageAppsUrl(teamDomain?: string): string {
+  return teamDomain ? `https://${teamDomain}.slack.com/apps/manage` : 'https://slack.com/apps/manage';
+}
+
+function optionLines(teamDomain?: string): string[] {
   return [
-    `Hey ${name}, I'm connected now! :wave:`,
+    `• Delete a notification: go to <${SITE_URL}|the site> and press × next to the member, or untick their times and save.`,
+    `• Disconnect: open <${manageAppsUrl(teamDomain)}|Manage apps> in Slack, find this app, and remove your ` +
+      'authorization. I\'ll delete your settings and stop messaging you.',
+  ];
+}
+
+export function signInText(name: string, firstTime: boolean, teamDomain?: string): string {
+  return [
+    firstTime ? `Hey ${name}, I'm connected now! :hii:` : `Hey ${name}, you just signed in to the tracker. :hii:`,
     `Pick members and notification times at ${SITE_URL} and I'll DM you here when they stream.`,
     '',
-    `*To disconnect:* open <${manage}|Manage apps> in Slack, find this app, and remove your authorization. ` +
-      'I\'ll delete your settings and stop messaging you.',
+    ...optionLines(teamDomain),
   ].join('\n');
+}
+
+export function helpText(): string {
+  return [
+    `Here are some options:`,
+    `• Pick members and notification times: go to <${SITE_URL}|the site> and sign in with Slack.`,
+    ...optionLines(),
+  ].join('\n');
+}
+
+export const NOT_HELP_TEXT = 'Need some help? Ask `help` and I\'ll show you some options.';
+
+export function isHelpRequest(text: string): boolean {
+  return /\bhelp\b/i.test(text);
 }
 
 export function isFromSlack(body: string, timestamp: string | null, signature: string | null): boolean {

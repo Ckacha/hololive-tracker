@@ -6,7 +6,9 @@ import { missingAuthSettings } from '../lib/env';
 import { getMemberGroups, type MemberGroup } from '../lib/members';
 import { JAPANESE_NAMES, searchText } from '../lib/search';
 import { getSession } from '../lib/session';
-import { describeTimings, type Timings } from '../lib/timings';
+import { manageAppsUrl } from '../lib/slack';
+import { confirmation, type Change } from '../lib/confirmations';
+import { describeTimings } from '../lib/timings';
 
 const user = getSession(Astro.cookies);
 const missing = missingAuthSettings();
@@ -33,18 +35,13 @@ const watched = [...watching]
 	.sort((a, b) => a.name.localeCompare(b.name));
 
 const nameOf = (id: string) => byId.get(id)?.name ?? id;
-const dmLine = (name: string, t: Timings) =>
-	describeTimings(t) === 'no DMs' ? `You won't get DMs about ${name}.` : `You'll get DMs about ${name} ${describeTimings(t)}.`;
-const onDefault = watched.filter((m) => !m.own).map((m) => m.name);
-const confirmDefaults = !prefs ? '' : onDefault.length === 0
-	? 'Saved. No members use these times yet; add some on the right.'
-	: `Saved. ${dmLine(onDefault.join(', '), prefs.defaults)}`;
-const confirmMember = (m: (typeof watched)[number]) => `Saved. ${dmLine(m.name, m.own ?? prefs!.defaults)}`;
-const addedMember = added ? watched.find((m) => m.id === added) : undefined;
-const confirmMembers = addedMember
-	? `Added ${addedMember.name}. ${dmLine(addedMember.name, addedMember.own ?? prefs!.defaults)}`
+const confirm = (change: Change) => (prefs ? confirmation(change, prefs, nameOf) : '');
+const confirmDefaults = confirm({ action: 'timings' });
+const confirmMember = (m: (typeof watched)[number]) => confirm({ action: 'member_timings', member: m.id });
+const confirmMembers = added && watching.has(added)
+	? confirm({ action: 'add', member: added })
 	: removed
-		? `Removed ${nameOf(removed)}. No more DMs about them.`
+		? confirm({ action: 'remove', member: removed })
 		: '';
 
 const errors: Record<string, string> = {
@@ -191,13 +188,24 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 				<a class="slack-btn" href="/auth/slack">Sign in with Slack</a>
 			)
 		}
+
+		<footer class="info">
+			<h2>Info</h2>
+			<ul>
+				<li>Delete a notification: press × next to the member, or untick their times and save.</li>
+				<li>
+					Disconnect: open <a href={manageAppsUrl()}>Manage apps</a> in Slack, find this app, and remove your
+					authorization. Your settings are deleted and the bot stops messaging you.
+				</li>
+				<li>DM the bot "help" in Slack to see these options there.</li>
+			</ul>
+		</footer>
 	</main>
 </Layout>
 
 <script>
 	import { normalize } from '../lib/search';
 
-	// Type to search; shows the first 8 matches. Click one to add them.
 	const search = document.querySelector<HTMLInputElement>('#member-search');
 	const results = document.querySelector<HTMLElement>('#member-results');
 	if (search && results) {
@@ -516,6 +524,32 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 		padding: 0 0.4rem;
 	}
 
+	.info {
+		margin-top: 4rem;
+		padding-top: 1rem;
+		border-top: 1px solid var(--border);
+		color: var(--muted);
+		font-size: 0.9rem;
+	}
+
+	.info h2 {
+		margin-top: 0;
+	}
+
+	.info ul {
+		margin: 0;
+		padding-left: 1.2rem;
+	}
+
+	.info li + li {
+		margin-top: 0.4rem;
+	}
+
+	.info a {
+		color: var(--blue);
+	}
+
+	.info a:focus-visible,
 	.btn:focus-visible,
 	.all summary:focus-visible,
 	#member-search:focus-visible,
