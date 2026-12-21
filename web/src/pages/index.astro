@@ -1,23 +1,15 @@
 ---
-import TimingFields from '../components/TimingFields.astro';
+import NotificationCard from '../components/NotificationCard.astro';
 import Layout from '../layouts/Layout.astro';
-import { getPrefs } from '../lib/db';
+import { getCards } from '../lib/db';
 import { missingAuthSettings } from '../lib/env';
 import { getMemberGroups, type MemberGroup } from '../lib/members';
-import { JAPANESE_NAMES, searchText } from '../lib/search';
 import { getSession } from '../lib/session';
 import { manageAppsUrl } from '../lib/slack';
-import { confirmation, type Change } from '../lib/confirmations';
-import { describeTimings } from '../lib/timings';
 
 const user = getSession(Astro.cookies);
 const missing = missingAuthSettings();
-const saved = Astro.url.searchParams.get('saved');
-const added = Astro.url.searchParams.get('added');
-const removed = Astro.url.searchParams.get('removed');
-const prefs = user ? getPrefs(user.userId) : null;
-const watching = new Set(prefs?.watches.map((w) => w.channelId) ?? []);
-const ownTimings = new Map(prefs?.watches.map((w) => [w.channelId, w.timings]) ?? []);
+const cards = user ? getCards(user.userId) : [];
 
 let groups: MemberGroup[] = [];
 let membersError = false;
@@ -29,25 +21,20 @@ if (user) {
 		membersError = true;
 	}
 }
-const byId = new Map(groups.flatMap((g) => g.members.map((m) => [m.id, m] as const)));
-const watched = [...watching]
-	.map((id) => ({ ...(byId.get(id) ?? { id, name: id, photo: undefined }), own: ownTimings.get(id) ?? null }))
-	.sort((a, b) => a.name.localeCompare(b.name));
+const members = new Map(groups.flatMap((g) => g.members.map((m) => [m.id, m] as const)));
 
-const nameOf = (id: string) => byId.get(id)?.name ?? id;
-const confirm = (change: Change) => (prefs ? confirmation(change, prefs, nameOf) : '');
-const confirmDefaults = confirm({ action: 'timings' });
-const confirmMember = (m: (typeof watched)[number]) => confirm({ action: 'member_timings', member: m.id });
-const confirmMembers = added && watching.has(added)
-	? confirm({ action: 'add', member: added })
-	: removed
-		? confirm({ action: 'remove', member: removed })
-		: '';
+const DONE: Record<string, string> = {
+	saved: 'Card saved.',
+	paused: 'Card paused.',
+	resumed: 'Card resumed.',
+	deleted: 'Card deleted.',
+};
+const done = DONE[Astro.url.searchParams.get('done') ?? ''];
 
 const errors: Record<string, string> = {
 	setup: 'Slack sign-in isn\'t configured yet.',
 	denied: 'Sign-in was cancelled.',
-	state: 'Sign-in expired. Try again.',
+	state: 'Sign-in has expired. Try again.',
 	workspace: 'That Slack workspace isn\'t the one the bot lives in.',
 	slack: 'Slack sign-in failed. Check the server log.',
 };
@@ -78,109 +65,18 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 			user ? (
 				<>
 					<p class="intro">
-						Pick the members you want to follow. When one of them schedules a stream, the bot sends you a
-						Slack DM at the times you choose under Notifications. To use different times for one member,
-						open the ▾ menu under their name.
+						Each card will have its own unique notification(like who it's about, where to look, what counts, and when the bot
+						sends you a Slack DM!). If two cards match the same stream, you still get one DM.
 					</p>
-					<div class="columns">
-					<section>
-					<h2>Notifications</h2>
-					<form method="post" action="/settings">
-						<input type="hidden" name="action" value="timings" />
-						{prefs && <TimingFields timings={prefs.defaults} />}
-						<button class="btn" type="submit">Save</button>
-						{saved === '1' && <p class="ok" role="status">{confirmDefaults}</p>}
-					</form>
-					</section>
-
-					<section>
-					<h2>Members</h2>
-					{confirmMembers && <p class="ok" role="status">{confirmMembers}</p>}
-					{!membersError && (
-						<details class="all">
-							<summary>See all members</summary>
-							<form method="post" action="/settings">
-								<input type="hidden" name="action" value="add" />
-								{groups.map((g) => {
-									const left = g.members.filter((m) => !watching.has(m.id));
-									return left.length > 0 && (
-										<div>
-											<h3>{g.name}</h3>
-											{left.map((m) => (
-												<button class="pick" type="submit" name="member" value={m.id}>
-													{m.photo && <img src={m.photo} alt="" width="28" height="28" loading="lazy" />}
-													<span>{m.name}</span>
-												</button>
-											))}
-										</div>
-									);
-								})}
-							</form>
-						</details>
-					)}
-
-					{watched.length === 0 ? (
-						<p class="muted">No members yet.</p>
-					) : (
-						<ul class="watched">
-							{watched.map((m) => (
-								<li id={`m-${m.id}`}>
-									<div class="row">
-										<span class="member">
-											{m.photo && <img src={m.photo} alt="" width="32" height="32" />}
-											{m.name}
-										</span>
-										<form method="post" action="/settings">
-											<input type="hidden" name="action" value="remove" />
-											<input type="hidden" name="member" value={m.id} />
-											<button class="link" type="submit" aria-label={`Remove ${m.name}`}>×</button>
-										</form>
-									</div>
-									<details class="when" open={saved === m.id}>
-										<summary>
-											{m.own ? describeTimings(m.own) : `Default (${describeTimings(prefs!.defaults)})`}
-										</summary>
-										<form method="post" action="/settings" class="when-form">
-											<input type="hidden" name="action" value="member_timings" />
-											<input type="hidden" name="member" value={m.id} />
-											<TimingFields timings={m.own ?? prefs!.defaults} />
-											<div class="when-buttons">
-												<button class="btn" type="submit">Save for {m.name}</button>
-												{m.own && <button class="link" type="submit" name="reset" value="1">Use default</button>}
-												{saved === m.id && <p class="ok" role="status">{confirmMember(m)}</p>}
-											</div>
-										</form>
-									</details>
-								</li>
-							))}
-						</ul>
-					)}
-
-
-					{membersError ? (
-						<p class="error">Couldn't load the member list from Holodex. Reload to try again.</p>
-					) : (
-						<>
-						<label class="add-label" for="member-search">Add more members</label>
-						<input id="member-search" type="search" placeholder="Search members (English, 日本語, Bahasa Indonesia)…" 
-							autocomplete="off" />
-						<form method="post" action="/settings" class="results" id="member-results">
-							<input type="hidden" name="action" value="add" />
-							{groups.flatMap((g) => g.members.filter((m) => !watching.has(m.id)).map((m) => (
-								<button class="pick" type="submit" name="member" value={m.id}
-									data-search={searchText([m.name, m.channelName, g.name, ...(JAPANESE_NAMES[m.name] ?? [])])}>
-									{m.photo && <img src={m.photo} alt="" width="28" height="28" loading="lazy" />}
-									<span>{m.name}</span>
-									<small>{g.name}</small>
-								</button>
-							)))}
-							<p class="muted none" hidden>No matches.</p>
-						</form>
-						</>
-					)}
-
-					</section>
+					<div class="bar">
+						<h2>Your current notification settings</h2>
+						<a class="btn primary" href="/cards/new">+ New card</a>
 					</div>
+					{done && <p class="ok" role="status">{done}</p>}
+					{membersError && <p class="error">Couldn't load member names from Holodex. Reload to try again.</p>}
+					{cards.length === 0
+						? <p class="muted">No cards yet. Make one to start getting DMs.</p>
+						: <div class="cards">{cards.map((c) => <NotificationCard card={c} members={members} />)}</div>}
 				</>
 			) : missing.length ? (
 				<p class="error">Missing in <code>.env</code>: {missing.join(', ')}</p>
@@ -192,7 +88,7 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 		<footer class="info">
 			<h2>Info</h2>
 			<ul>
-				<li>Delete a notification: press × next to the member, or untick their times and save.</li>
+				<li>Stop a notification: pause or delete its card.</li>
 				<li>
 					Disconnect: open <a href={manageAppsUrl()}>Manage apps</a> in Slack, find this app, and remove your
 					authorization. Your settings are deleted and the bot stops messaging you.
@@ -202,30 +98,6 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 		</footer>
 	</main>
 </Layout>
-
-<script>
-	import { normalize } from '../lib/search';
-
-	const search = document.querySelector<HTMLInputElement>('#member-search');
-	const results = document.querySelector<HTMLElement>('#member-results');
-	if (search && results) {
-		const picks = [...results.querySelectorAll<HTMLElement>('.pick')];
-		const none = results.querySelector<HTMLElement>('.none');
-		const update = () => {
-			const q = normalize(search.value);
-			let shown = 0;
-			for (const p of picks) {
-				const match = q !== '' && shown < 8 && (p.dataset.search ?? '').includes(q);
-				p.hidden = !match;
-				if (match) shown++;
-			}
-			results.hidden = q === '';
-			if (none) none.hidden = shown > 0;
-		};
-		search.addEventListener('input', update);
-		update();
-	}
-</script>
 
 <style>
 	main {
@@ -324,204 +196,15 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 		text-align: right;
 	}
 
-	.columns {
-		display: grid;
-		grid-template-columns: 16rem 1fr;
-		gap: 2.5rem;
-		align-items: start;
-	}
-
-	@media (max-width: 40rem) {
-		.columns {
-			grid-template-columns: 1fr;
-			gap: 0;
-		}
-	}
-
-	.columns h2 {
-		margin-top: 0;
-	}
-
 	h2 {
 		font-size: 1.1rem;
 		margin: 1.75rem 0 0.6rem;
-	}
-
-
-
-	.btn {
-		margin-top: 0.6rem;
-		background: var(--red);
-		color: #fff;
-		border: 0;
-		border-radius: 0.4rem;
-		padding: 0.45rem 1rem;
-		font: inherit;
-		font-weight: 600;
-		cursor: pointer;
-	}
-
-	.btn:hover {
-		background: var(--red-hover);
-	}
-
-	h3 {
-		margin: 0.75rem 0 0.25rem;
-		font-size: 0.8rem;
-		font-weight: 600;
-		color: var(--muted);
-	}
-
-	.all {
-		margin-bottom: 1rem;
-	}
-
-	.add-label {
-		display: block;
-		margin: 1.25rem 0 0.4rem;
-		font-weight: 600;
-	}
-
-	.all summary {
-		cursor: pointer;
-		color: var(--muted);
-	}
-
-	.all form {
-		max-height: 24rem;
-		overflow-y: auto;
-		margin-top: 0.5rem;
-		padding: 0 0.25rem 0.5rem;
-		border: 1px solid var(--border);
-		border-radius: 0.4rem;
-		background: var(--surface);
-	}
-
-	#member-search {
-		width: 100%;
-		padding: 0.5rem 0.7rem;
-		background: var(--surface);
-		color: var(--text);
-		border: 1px solid var(--border);
-		border-radius: 0.4rem;
-		font: inherit;
-	}
-
-	.results {
-		margin-top: 0.25rem;
-		padding: 0.25rem;
-		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: 0.4rem;
-	}
-
-	.results[hidden],
-	.pick[hidden],
-	.none[hidden] {
-		display: none;
-	}
-
-	.none {
-		margin: 0.4rem;
-	}
-
-	.pick small {
-		margin-left: auto;
-		color: var(--muted);
-		font-size: 0.75rem;
-	}
-
-
-
-
-	.pick {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		width: 100%;
-		padding: 0.3rem 0.4rem;
-		background: none;
-		border: 0;
-		border-radius: 0.3rem;
-		color: var(--text);
-		font: inherit;
-		text-align: left;
-		cursor: pointer;
-	}
-
-	.pick:hover {
-		background: var(--surface-2);
-	}
-
-	.pick img,
-	.member img {
-		border-radius: 50%;
-		flex: none;
-	}
-
-	.member {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-	}
-
-	.watched {
-		list-style: none;
-		padding: 0;
-		margin: 1rem 0 0;
-	}
-
-	.watched li {
-		padding: 0.5rem 0;
-		border-bottom: 1px solid var(--border);
-	}
-
-	.row {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
 	}
 
 	.intro {
 		color: var(--muted);
 		margin: 0 0 2rem;
 		max-width: 44rem;
-	}
-
-	.when {
-		margin: 0.25rem 0 0 2.6rem;
-		font-size: 0.9rem;
-	}
-
-	.when summary {
-		cursor: pointer;
-		color: var(--muted);
-	}
-
-	.when summary:focus-visible {
-		outline: 2px solid var(--gold);
-		outline-offset: 2px;
-	}
-
-	.when-form {
-		margin-top: 0.5rem;
-		padding: 0.75rem;
-		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: 0.4rem;
-	}
-
-	.when-buttons {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-		flex-wrap: wrap;
-	}
-
-	.watched .link {
-		font-size: 1.2rem;
-		text-decoration: none;
-		padding: 0 0.4rem;
 	}
 
 	.info {
@@ -549,12 +232,26 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 		color: var(--blue);
 	}
 
-	.info a:focus-visible,
-	.btn:focus-visible,
-	.all summary:focus-visible,
-	#member-search:focus-visible,
-	.pick:focus-visible {
+	.info a:focus-visible {
 		outline: 2px solid var(--gold);
 		outline-offset: 2px;
+	}
+
+	.bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		margin-bottom: 1rem;
+	}
+
+	.bar h2 {
+		margin: 0;
+	}
+
+	.cards {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+		gap: 1.25rem;
 	}
 </style>

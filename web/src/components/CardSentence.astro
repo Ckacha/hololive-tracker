@@ -1,0 +1,69 @@
+---
+import { PART_PROMPTS, type Part } from '../lib/cards';
+
+interface Props {
+	phrases: Record<Part, string>;
+	editable?: boolean;
+}
+const { phrases, editable = false } = Astro.props;
+
+const LEAD: Record<Part, string> = {
+	what: 'DM me about ',
+	who: ' from ',
+	where: ', checking ',
+	when: '. Send it ',
+	only: '. ',
+};
+const parts = (Object.keys(LEAD) as Part[]).filter((p) => editable || p !== 'only' || phrases.only);
+---
+
+<p class="sentence">
+	{parts.map((p) => (
+		<Fragment>{LEAD[p]}{editable
+			? <a class:list={['phrase', { empty: !phrases[p] }]} href={`#part-${p}`} data-part={p}>{phrases[p] || PART_PROMPTS[p]}</a>
+			: <strong class="phrase">{phrases[p] || 'never'}</strong>}</Fragment>
+	))}.
+</p>
+
+<style>
+	.sentence {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.phrase {
+		color: var(--gold);
+		font-weight: 600;
+	}
+
+	a.phrase {
+		border-radius: 0.1em;
+		text-decoration: underline;
+		text-decoration-thickness: 2px;
+		text-underline-offset: 0.2em;
+		box-decoration-break: clone;
+		-webkit-box-decoration-break: clone;
+	}
+
+	a.phrase.empty {
+		color: var(--muted);
+		text-decoration-style: dashed;
+	}
+
+	a.phrase:hover {
+		background: var(--surface-2);
+		box-shadow: 0 0 0 0.12em var(--surface-2);
+	}
+
+	a.phrase[aria-current] {
+		background: var(--gold);
+		box-shadow: 0 0 0 0.12em var(--gold);
+		color: #1d1512;
+		text-decoration: none;
+	}
+
+	a.phrase:focus-visible {
+		outline: 2px solid var(--text);
+		outline-offset: 2px;
+	}
+</style>

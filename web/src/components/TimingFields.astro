@@ -8,14 +8,13 @@ const { timings } = Astro.props;
 const custom = customOf(timings);
 ---
 
-{TIMINGS.map((t) => (
-	<label class="opt">
-		<input type="checkbox" name="timing" value={t.key} checked={isOn(timings, t.key)} />
-		{t.label}
-	</label>
-))}
-<label class="opt custom">
-	Custom:
+<div class="chips">
+	{TIMINGS.map((t) => (
+		<label class="chip"><input type="checkbox" name="timing" value={t.key} checked={isOn(timings, t.key)} />{t.label}</label>
+	))}
+</div>
+<div class="custom">
+	Or
 	<input type="number" name="custom_amount" min="1" max={CUSTOM_MAX_MINUTES / 60} step="1"
 		value={custom.amount} aria-label="Custom amount" />
 	<select name="custom_unit" aria-label="Custom unit">
@@ -23,32 +22,24 @@ const custom = customOf(timings);
 		<option value="days" selected={custom.unit === 'days'}>days</option>
 	</select>
 	before
-</label>
+</div>
 
 <style>
-	.opt {
-		display: block;
-		padding: 0.15rem 0;
-	}
-
-	input[type='checkbox'] {
-		accent-color: var(--red);
-	}
-
 	.custom {
 		display: flex;
 		align-items: center;
-		gap: 0.4rem;
+		gap: 0.5rem;
 		flex-wrap: wrap;
+		margin-top: 0.9rem;
 	}
 
 	.custom input,
 	.custom select {
-		padding: 0.25rem 0.4rem;
-		background: var(--surface);
+		padding: 0.35rem 0.5rem;
+		background: var(--bg);
 		color: var(--text);
 		border: 1px solid var(--border);
-		border-radius: 0.3rem;
+		border-radius: 0.4rem;
 		font: inherit;
 	}
 
@@ -61,6 +52,4 @@ const custom = customOf(timings);
 		outline: 2px solid var(--gold);
 		outline-offset: 2px;
 	}
-
 </style>
-

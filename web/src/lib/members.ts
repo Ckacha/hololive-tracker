@@ -69,3 +69,12 @@ export async function getMemberGroups(): Promise<MemberGroup[]> {
   cache = { at: Date.now(), groups };
   return groups;
 }
+
+/** Channel ID to name. Empty if Holodex is down, so pages can still load. */
+export async function memberNames(): Promise<Map<string, string>> {
+  const groups = await getMemberGroups().catch((e) => {
+    console.error(e);
+    return [] as MemberGroup[];
+  });
+  return new Map(groups.flatMap((g) => g.members.map((m) => [m.id, m.name] as const)));
+}

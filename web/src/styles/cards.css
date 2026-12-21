@@ -1,0 +1,66 @@
+.btn {
+	display: inline-block;
+	padding: 0.45rem 1.1rem;
+	border: 1px solid var(--border);
+	border-radius: 0.5rem;
+	background: none;
+	color: var(--text);
+	font: inherit;
+	font-weight: 600;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--red); border-color: var(--red); color: #fff; }
+.btn.primary:hover { background: var(--red-hover); }
+
+.btn:focus-visible,
+.back:focus-visible {
+	outline: 2px solid var(--gold);
+	outline-offset: 2px;
+}
+
+.chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+
+.chip {
+	position: relative;
+	padding: 0.4rem 0.9rem;
+	border: 1px solid var(--border);
+	border-radius: 0.5rem;
+	cursor: pointer;
+}
+
+.chip small {
+	display: block;
+	color: var(--muted);
+}
+
+.chip input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	opacity: 0;
+	cursor: pointer;
+}
+
+.chip:hover { background: var(--surface-2); }
+
+.chip:has(:checked) {
+	border-color: var(--gold);
+	background: var(--gold);
+	color: #1d1512;
+}
+
+.chip:has(:checked) small { color: inherit; }
+
+.chip:has(:focus-visible) {
+	outline: 2px solid var(--text);
+	outline-offset: 2px;
+}

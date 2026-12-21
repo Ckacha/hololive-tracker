@@ -68,7 +68,7 @@ export function manageAppsUrl(teamDomain?: string): string {
 
 function optionLines(teamDomain?: string): string[] {
   return [
-    `• Delete a notification: go to <${SITE_URL}|the site> and press × next to the member, or untick their times and save.`,
+    `• To delete a set notification, go to <${SITE_URL}|the site> and pause or delete its card.`,
     `• Disconnect: open <${manageAppsUrl(teamDomain)}|Manage apps> in Slack, find this app, and remove your ` +
       'authorization. I\'ll delete your settings and stop messaging you.',
   ];
@@ -77,7 +77,7 @@ function optionLines(teamDomain?: string): string[] {
 export function signInText(name: string, firstTime: boolean, teamDomain?: string): string {
   return [
     firstTime ? `Hey ${name}, I'm connected now! :hii:` : `Hey ${name}, you just signed in to the tracker. :hii:`,
-    `Pick members and notification times at ${SITE_URL} and I'll DM you here when they stream.`,
+    `Make notification cards at ${SITE_URL} and I'll DM you here when something matches.`,
     '',
     ...optionLines(teamDomain),
   ].join('\n');
@@ -86,7 +86,7 @@ export function signInText(name: string, firstTime: boolean, teamDomain?: string
 export function helpText(): string {
   return [
     `Here are some options:`,
-    `• Pick members and notification times: go to <${SITE_URL}|the site> and sign in with Slack.`,
+    `• Make or edit notification cards: go to <${SITE_URL}|the site> and sign in with Slack.`,
     ...optionLines(),
   ].join('\n');
 }

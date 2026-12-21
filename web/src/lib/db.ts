@@ -1,88 +1,126 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { DB_FILE } from './env';
+import type { Card, CardInput } from './cards';
+import { DB_FILE, REPO_ROOT } from './env';
 import type { SlackUser } from './session';
-import { NO_TIMINGS, type Timings } from './timings';
 
-export interface Watch {
-  channelId: string;
-  timings: Timings | null;
-}
-
-export interface Prefs {
-  defaults: Timings;
-  watches: Watch[];
-}
-
-export const DEFAULT_TIMINGS: Timings = NO_TIMINGS;
+export const MAX_CARDS = 50;
 
 let db: DatabaseSync | undefined;
 
 function open(): DatabaseSync {
   if (db) return db;
-  db = new DatabaseSync(DB_FILE);
-  db.exec(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA busy_timeout = 5000;
-    CREATE TABLE IF NOT EXISTS users (
-      user_id        TEXT PRIMARY KEY,
-      team_id        TEXT NOT NULL,
-      name           TEXT NOT NULL,
-      on_announce    INTEGER NOT NULL DEFAULT 0,
-      on_live        INTEGER NOT NULL DEFAULT 0,
-      remind_minutes TEXT NOT NULL DEFAULT '',     -- comma-separated, e.g. "120,60"
-      updated_at     TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS watches (
-      user_id        TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-      channel_id     TEXT NOT NULL,                 -- YouTube channel ID, as Holodex uses
-      on_announce    INTEGER,                       -- these three: NULL = use the user's defaults
-      on_live        INTEGER,
-      remind_minutes TEXT,
-      PRIMARY KEY (user_id, channel_id)
-    );
-  `);
-  
-  const cols = new Set((db.prepare('PRAGMA table_info(watches)').all() as { name: string }[]).map((c) => c.name));
-  for (const [col, type] of [['on_announce', 'INTEGER'], ['on_live', 'INTEGER'], ['remind_minutes', 'TEXT']]) {
-    if (!cols.has(col)) db.exec(`ALTER TABLE watches ADD COLUMN ${col} ${type}`);
+  const d = new DatabaseSync(DB_FILE);
+  try {
+    d.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;');
+    const { user_version } = d.prepare('PRAGMA user_version').get() as { user_version: number };
+    if (user_version < 1) d.exec(readFileSync(resolve(REPO_ROOT, 'migrations/001_cards.sql'), 'utf-8'));
+  } catch (e) {
+    d.close();
+    throw e;
   }
-  return db;
+  return (db = d);
 }
 
-type TimingRow = { on_announce: number | null; on_live: number | null; remind_minutes: string | null };
+interface CardRow {
+  id: number;
+  name: string;
+  everyone: number;
+  members: string;
+  sources: string;
+  types: string;
+  topics: string;
+  include_words: string;
+  exclude_words: string;
+  on_announce: number;
+  on_live: number;
+  remind_minutes: string;
+  paused: number;
+}
 
-function rowToTimings(r: TimingRow): Timings {
+const split = (text: string) => text.split(',').filter(Boolean);
+
+function rowToCard(r: CardRow): Card {
   return {
-    onAnnounce: r.on_announce === 1,
-    onLive: r.on_live === 1,
-    remindMinutes: (r.remind_minutes ?? '').split(',').filter(Boolean).map(Number),
+    id: r.id,
+    name: r.name,
+    everyone: r.everyone === 1,
+    members: split(r.members),
+    sources: split(r.sources),
+    types: split(r.types),
+    topics: split(r.topics),
+    includeWords: split(r.include_words),
+    excludeWords: split(r.exclude_words),
+    timings: {
+      onAnnounce: r.on_announce === 1,
+      onLive: r.on_live === 1,
+      remindMinutes: split(r.remind_minutes).map(Number),
+    },
+    paused: r.paused === 1,
   };
 }
 
-function timingValues(t: Timings): [number, number, string] {
-  return [t.onAnnounce ? 1 : 0, t.onLive ? 1 : 0, t.remindMinutes.join(',')];
+function cardValues(c: CardInput): (string | number)[] {
+  return [
+    c.name,
+    c.everyone ? 1 : 0,
+    c.members.join(','),
+    c.sources.join(','),
+    c.types.join(','),
+    c.topics.join(','),
+    c.includeWords.join(','),
+    c.excludeWords.join(','),
+    c.timings.onAnnounce ? 1 : 0,
+    c.timings.onLive ? 1 : 0,
+    c.timings.remindMinutes.join(','),
+    new Date().toISOString(),
+  ];
 }
 
-export function getPrefs(userId: string): Prefs {
+export function getCards(userId: string): Card[] {
+  const rows = open().prepare('SELECT * FROM cards WHERE user_id = ? ORDER BY id').all(userId);
+  return (rows as unknown as CardRow[]).map(rowToCard);
+}
+
+export function getCard(userId: string, id: number): Card | undefined {
+  const row = open().prepare('SELECT * FROM cards WHERE user_id = ? AND id = ?').get(userId, id);
+  return row && rowToCard(row as unknown as CardRow);
+}
+
+export function addCard(user: SlackUser, card: CardInput): void {
   const d = open();
-  const user = d.prepare('SELECT on_announce, on_live, remind_minutes FROM users WHERE user_id = ?').get(userId) as
-    | TimingRow
-    | undefined;
-  const rows = d
-    .prepare('SELECT channel_id, on_announce, on_live, remind_minutes FROM watches WHERE user_id = ?')
-    .all(userId) as (TimingRow & { channel_id: string })[];
-  return {
-    defaults: user ? rowToTimings(user) : DEFAULT_TIMINGS,
-    watches: rows.map((r) => ({ channelId: r.channel_id, timings: r.on_announce === null ? null : rowToTimings(r) })),
-  };
+  ensureUser(d, user);
+  d.prepare(`
+    INSERT INTO cards (name, everyone, members, sources, types, topics, include_words, exclude_words,
+                       on_announce, on_live, remind_minutes, updated_at, user_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(...cardValues(card), user.userId);
+}
+
+export function updateCard(userId: string, id: number, card: CardInput): void {
+  open().prepare(`
+    UPDATE cards SET name = ?, everyone = ?, members = ?, sources = ?, types = ?, topics = ?, include_words = ?,
+                     exclude_words = ?, on_announce = ?, on_live = ?, remind_minutes = ?, updated_at = ?
+    WHERE user_id = ? AND id = ?
+  `).run(...cardValues(card), userId, id);
+}
+
+export function setPaused(userId: string, id: number, paused: boolean): void {
+  open()
+    .prepare('UPDATE cards SET paused = ?, updated_at = ? WHERE user_id = ? AND id = ?')
+    .run(paused ? 1 : 0, new Date().toISOString(), userId, id);
+}
+
+export function deleteCard(userId: string, id: number): void {
+  open().prepare('DELETE FROM cards WHERE user_id = ? AND id = ?').run(userId, id);
 }
 
 function ensureUser(d: DatabaseSync, user: SlackUser): void {
   d.prepare(`
-    INSERT INTO users (user_id, team_id, name, on_announce, on_live, remind_minutes, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO users (user_id, team_id, name, updated_at) VALUES (?, ?, ?, ?)
     ON CONFLICT(user_id) DO UPDATE SET team_id = excluded.team_id, name = excluded.name
-  `).run(user.userId, user.teamId, user.name, ...timingValues(DEFAULT_TIMINGS), new Date().toISOString());
+  `).run(user.userId, user.teamId, user.name, new Date().toISOString());
 }
 
 export function registerUser(user: SlackUser): boolean {
@@ -94,31 +132,5 @@ export function registerUser(user: SlackUser): boolean {
 
 export function deleteUser(userId: string): void {
   const d = open();
-  d.prepare('DELETE FROM watches WHERE user_id = ?').run(userId);
-  d.prepare('DELETE FROM users WHERE user_id = ?').run(userId);
-}
-
-export function saveTimings(user: SlackUser, t: Timings): void {
-  const d = open();
-  ensureUser(d, user);
-  d.prepare('UPDATE users SET on_announce = ?, on_live = ?, remind_minutes = ?, updated_at = ? WHERE user_id = ?').run(
-    ...timingValues(t), new Date().toISOString(), user.userId,
-  );
-}
-
-export function saveWatchTimings(user: SlackUser, channelId: string, t: Timings | null): void {
-  const values = t ? timingValues(t) : [null, null, null];
-  open()
-    .prepare('UPDATE watches SET on_announce = ?, on_live = ?, remind_minutes = ? WHERE user_id = ? AND channel_id = ?')
-    .run(...values, user.userId, channelId);
-}
-
-export function addWatch(user: SlackUser, channelId: string): void {
-  const d = open();
-  ensureUser(d, user);
-  d.prepare('INSERT OR IGNORE INTO watches (user_id, channel_id) VALUES (?, ?)').run(user.userId, channelId);
-}
-
-export function removeWatch(user: SlackUser, channelId: string): void {
-  open().prepare('DELETE FROM watches WHERE user_id = ? AND channel_id = ?').run(user.userId, channelId);
+  for (const table of ['cards', 'watches', 'users']) d.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
 }

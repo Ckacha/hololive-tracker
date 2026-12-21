@@ -1,0 +1,323 @@
+---
+import '../styles/cards.css';
+import { cardPhrases, SOURCES, TOPICS, TYPES, type CardInput } from '../lib/cards';
+import type { MemberGroup } from '../lib/members';
+import { JAPANESE_NAMES, searchText } from '../lib/search';
+import CardSentence from './CardSentence.astro';
+import TimingFields from './TimingFields.astro';
+
+interface Props {
+	card: CardInput;
+	groups: MemberGroup[];
+	isNew: boolean;
+}
+const { card, groups, isNew } = Astro.props;
+const names = new Map(groups.flatMap((g) => g.members.map((m) => [m.id, m.name] as const)));
+---
+
+<form method="post" class="card-form">
+	<div class="big"><CardSentence phrases={cardPhrases(card, (id) => names.get(id) ?? id)} editable /></div>
+
+	<fieldset id="part-what">
+		<legend>What should I tell you about?</legend>
+		<div class="chips">
+			{TYPES.map((t) => (
+				<label class="chip">
+					<input type="checkbox" name="type" value={t.key} checked={card.types.includes(t.key)} />
+					{t.label} <small>{t.hint}</small>
+				</label>
+			))}
+		</div>
+	</fieldset>
+
+	<fieldset id="part-who">
+		<legend>Who?</legend>
+		<div class="chips">
+			<label class="chip"><input type="radio" name="who" value="members" checked={!card.everyone} />Pick members</label>
+			<label class="chip"><input type="radio" name="who" value="everyone" checked={card.everyone} />Everyone</label>
+		</div>
+		<div class="members">
+			<input id="member-search" type="search" placeholder="Search by name (English or 日本語)" aria-label="Search members"
+				autocomplete="off" />
+			<div class="member-list">
+				{groups.map((g) => (
+					<div class="group">
+						<h3>{g.name}</h3>
+						<div class="faces">
+							{g.members.map((m) => (
+								<label class="face" data-search={searchText([m.name, m.channelName, g.name, ...(JAPANESE_NAMES[m.name] ?? [])])}>
+									<input type="checkbox" name="member" value={m.id} data-name={m.name} checked={card.members.includes(m.id)} />
+									{m.photo ? <img src={m.photo} alt="" width="64" height="64" loading="lazy" referrerpolicy="no-referrer" /> : <span class="no-photo"></span>}
+									{m.name}
+								</label>
+							))}
+						</div>
+					</div>
+				))}
+				<p class="none" hidden>No matches found!</p>
+			</div>
+		</div>
+	</fieldset>
+
+	<fieldset id="part-where">
+		<legend>Where should I look?</legend>
+		<div class="chips">
+			{SOURCES.map((s) => (
+				<label class="chip">
+					<input type="checkbox" name="source" value={s.key} checked={card.sources.includes(s.key)} />
+					{s.label} <small>{s.hint}</small>
+				</label>
+			))}
+		</div>
+	</fieldset>
+
+	<fieldset id="part-when">
+		<legend>When should I send the notice?</legend>
+		<div class="times"><TimingFields timings={card.timings} /></div>
+		<p class="uploads">Videos and shorts will be sent as soon as they're posted.</p>
+	</fieldset>
+
+	<fieldset id="part-only">
+		<legend>Only some of them? <small>Leave this empty to get everything.</small></legend>
+		<div class="chips">
+			{TOPICS.map((t) => (
+				<label class="chip"><input type="checkbox" name="topic" value={t.key} checked={card.topics.includes(t.key)} />{t.label}</label>
+			))}
+		</div>
+		<label class="field">Title has any of
+			<input name="include_words" value={card.includeWords.join(', ')} placeholder="words, separated by commas" autocomplete="off" />
+		</label>
+		<label class="field">Title doesn't have
+			<input name="exclude_words" value={card.excludeWords.join(', ')} placeholder="words, separated by commas" autocomplete="off" />
+		</label>
+	</fieldset>
+
+	<div class="finish">
+		<label class="field">Card name <small>(optional)</small>
+			<input name="name" maxlength="80" value={card.name} autocomplete="off" />
+		</label>
+		<button class="btn primary" type="submit">{isNew ? 'Make card' : 'Save'}</button>
+		<a class="btn" href="/">Cancel</a>
+	</div>
+</form>
+
+<script>
+	import { cardPhrases, hasTimed, hasUploads, parseCard, PART_PROMPTS, PARTS, type Part } from '../lib/cards';
+	import { normalize } from '../lib/search';
+
+	const form = document.querySelector<HTMLFormElement>('.card-form')!;
+	const all = <T extends HTMLElement>(selector: string) => [...form.querySelectorAll<T>(selector)];
+	const one = <T extends HTMLElement>(selector: string) => form.querySelector<T>(selector)!;
+	const link = (part: Part) => one(`[data-part="${part}"]`);
+	const names = new Map(all<HTMLInputElement>('input[name="member"]').map((i) => [i.value, i.dataset.name!]));
+	const known = new Set(names.keys());
+
+	function show(part: Part) {
+		for (const p of PARTS) {
+			one(`#part-${p}`).hidden = p !== part;
+			if (p === part) link(p).setAttribute('aria-current', 'true');
+			else link(p).removeAttribute('aria-current');
+		}
+	}
+
+	function sync() {
+		const card = parseCard(new FormData(form), known);
+		const phrases = cardPhrases(card, (id) => names.get(id) ?? id);
+		for (const p of PARTS) {
+			link(p).textContent = phrases[p] || PART_PROMPTS[p];
+			link(p).classList.toggle('empty', !phrases[p]);
+		}
+		one('.members').hidden = card.everyone;
+		one('.times').hidden = !hasTimed(card);
+		one('.uploads').hidden = !hasUploads(card);
+		return phrases;
+	}
+
+	for (const p of PARTS) {
+		link(p).addEventListener('click', (e) => {
+			e.preventDefault();
+			show(p);
+		});
+	}
+	form.addEventListener('input', sync);
+	form.addEventListener('invalid', (e) => {
+		const part = (e.target as HTMLElement).closest('fieldset')?.id.replace('part-', '');
+		if (part) show(part as Part);
+	}, true);
+
+	const search = one<HTMLInputElement>('#member-search');
+	search.addEventListener('input', () => {
+		const q = normalize(search.value);
+		for (const f of all('.face')) f.hidden = !(f.dataset.search ?? '').includes(q);
+		for (const g of all('.group')) g.hidden = !g.querySelector('.face:not([hidden])');
+		one('.none').hidden = all('.face:not([hidden])').length > 0;
+	});
+	search.addEventListener('keydown', (e) => {
+		if (e.key === 'Enter') e.preventDefault();
+	});
+
+	const phrases = sync();
+	show((['who', 'what', 'where', 'when'] as const).find((p) => !phrases[p]) ?? 'who');
+</script>
+
+<style>
+	[hidden] {
+		display: none !important;
+	}
+
+	.big {
+		margin-bottom: 1.5rem;
+		font-size: 1.45rem;
+		line-height: 1.6;
+	}
+
+	fieldset {
+		min-width: 0;
+		margin: 0 0 1.5rem;
+		padding: 1.1rem;
+		border: 0;
+		border-radius: 0.75rem;
+		background: var(--surface);
+	}
+
+	legend {
+		float: left;
+		width: 100%;
+		margin-bottom: 0.75rem;
+		padding: 0;
+		font-weight: 600;
+	}
+
+	legend + * {
+		clear: both;
+	}
+
+	small {
+		color: var(--muted);
+		font-weight: 400;
+	}
+
+	.field {
+		display: block;
+	}
+
+	fieldset .field {
+		margin-top: 0.9rem;
+	}
+
+	.field input,
+	#member-search {
+		display: block;
+		width: 100%;
+		margin-top: 0.25rem;
+		padding: 0.45rem 0.7rem;
+		background: var(--bg);
+		color: var(--text);
+		border: 1px solid var(--border);
+		border-radius: 0.5rem;
+		font: inherit;
+	}
+
+	#member-search {
+		margin: 0.9rem 0;
+	}
+
+	.field input:focus-visible,
+	#member-search:focus-visible {
+		outline: 2px solid var(--gold);
+		outline-offset: 2px;
+	}
+
+	.member-list {
+		max-height: 24rem;
+		overflow-y: auto;
+	}
+
+	h3 {
+		margin: 0.75rem 0 0.4rem;
+		color: var(--muted);
+		font-size: 0.85rem;
+		font-weight: 400;
+	}
+
+	.group:first-child h3 {
+		margin-top: 0;
+	}
+
+	.faces {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+		gap: 0.5rem;
+	}
+
+	.face {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.35rem;
+		padding: 0.5rem 0.2rem;
+		border-radius: 0.5rem;
+		color: var(--muted);
+		font-size: 0.75rem;
+		line-height: 1.25;
+		text-align: center;
+		cursor: pointer;
+	}
+
+	.face input {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		margin: 0;
+		opacity: 0;
+		cursor: pointer;
+	}
+
+	.face img,
+	.no-photo {
+		width: 64px;
+		height: 64px;
+		border-radius: 50%;
+		background: var(--surface-2);
+	}
+
+	.face:hover {
+		background: var(--surface-2);
+	}
+
+	.face:has(:checked) {
+		color: var(--gold);
+		font-weight: 600;
+	}
+
+	.face:has(:checked) :is(img, .no-photo) {
+		box-shadow: 0 0 0 3px var(--surface), 0 0 0 6px var(--gold);
+	}
+
+	.face:has(:focus-visible) {
+		outline: 2px solid var(--text);
+		outline-offset: -2px;
+	}
+
+	.uploads {
+		margin: 0;
+		color: var(--muted);
+	}
+
+	.times:not([hidden]) + .uploads {
+		margin-top: 0.9rem;
+	}
+
+	.finish {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: 0.6rem;
+	}
+
+	.finish .field {
+		flex: 1 1 14rem;
+	}
+</style>

@@ -15,8 +15,6 @@ export interface Timings {
   remindMinutes: number[];
 }
 
-export const NO_TIMINGS: Timings = { onAnnounce: false, onLive: false, remindMinutes: [] };
-
 const PRESET_MINUTES = new Set<number>(TIMINGS.map((t) => Number(t.key)).filter(Number.isFinite));
 
 export function isOn(t: Timings, key: string): boolean {
@@ -55,11 +53,10 @@ function shortMinutes(m: number): string {
   return `${m}m before`;
 }
 
-export function describeTimings(t: Timings): string {
-  const parts = [
+export function timingLabels(t: Timings): string[] {
+  return [
     ...(t.onAnnounce ? ['when posted'] : []),
     ...t.remindMinutes.map(shortMinutes),
     ...(t.onLive ? ['when live'] : []),
   ];
-  return parts.length ? parts.join(', ') : 'no DMs';
 }

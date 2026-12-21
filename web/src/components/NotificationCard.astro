@@ -1,0 +1,124 @@
+---
+import '../styles/cards.css';
+import { cardPhrases, cardTitle, type Card } from '../lib/cards';
+import type { Member } from '../lib/members';
+import CardSentence from './CardSentence.astro';
+
+interface Props {
+	card: Card;
+	members: Map<string, Member>;
+}
+const { card, members } = Astro.props;
+const FACES = 6;
+const nameOf = (id: string) => members.get(id)?.name ?? id;
+const title = cardTitle(card, nameOf);
+const ids = card.everyone ? [...members.keys()] : card.members;
+const photos = ids.slice(0, FACES).flatMap((id) => members.get(id)?.photo ?? []);
+---
+
+<article class:list={['card', { paused: card.paused }]}>
+	<div class="faces">
+		{photos.map((src) => <img src={src} alt="" width="48" height="48" loading="lazy" referrerpolicy="no-referrer" />)}
+		{photos.length > 0 && ids.length > FACES && <span class="more">+{ids.length - FACES}</span>}
+		{card.paused && <span class="pill">Paused</span>}
+	</div>
+	{card.name && <h3>{card.name}</h3>}
+	<CardSentence phrases={cardPhrases(card, nameOf)} />
+
+	<div class="actions">
+		<a href={`/cards/${card.id}`} aria-label={`Edit ${title}`}>Edit</a>
+		<form method="post" action="/settings">
+			<input type="hidden" name="card" value={card.id} />
+			<button name="action" value={card.paused ? 'resume' : 'pause'} aria-label={`${card.paused ? 'Resume' : 'Pause'} ${title}`}>
+				{card.paused ? 'Resume' : 'Pause'}
+			</button>
+		</form>
+		<form method="post" action="/settings" onsubmit="return confirm('Delete this card?')">
+			<input type="hidden" name="card" value={card.id} />
+			<button name="action" value="delete" aria-label={`Delete ${title}`}>Delete</button>
+		</form>
+	</div>
+</article>
+
+<style>
+	.card {
+		display: flex;
+		flex-direction: column;
+		padding: 1.1rem;
+		border-radius: 0.75rem;
+		background: var(--surface);
+	}
+
+	.faces {
+		display: flex;
+		align-items: center;
+		margin-bottom: 0.7rem;
+	}
+
+	.faces img {
+		border: 3px solid var(--surface);
+		border-radius: 50%;
+	}
+
+	.faces img + img {
+		margin-left: -12px;
+	}
+
+	.more {
+		margin-left: 0.4rem;
+		color: var(--muted);
+	}
+
+	.pill {
+		margin-left: auto;
+		padding: 0.1rem 0.6rem;
+		border-radius: 0.4rem;
+		background: var(--surface-2);
+		color: var(--gold);
+		font-size: 0.8rem;
+	}
+
+	h3 {
+		margin: 0 0 0.25rem;
+		font-size: 1.1rem;
+		overflow-wrap: anywhere;
+	}
+
+	.paused .faces img,
+	.paused :global(.sentence) {
+		filter: grayscale(1);
+		opacity: 0.65;
+	}
+
+	.actions {
+		display: flex;
+		align-items: baseline;
+		gap: 1.1rem;
+		margin-top: auto;
+		padding-top: 0.9rem;
+	}
+
+	.actions a,
+	.actions button {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--muted);
+		font: inherit;
+		font-size: 0.9rem;
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+		cursor: pointer;
+	}
+
+	.actions a:hover,
+	.actions button:hover {
+		color: var(--text);
+	}
+
+	.actions a:focus-visible,
+	.actions button:focus-visible {
+		outline: 2px solid var(--gold);
+		outline-offset: 3px;
+	}
+</style>

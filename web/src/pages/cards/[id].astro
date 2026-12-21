@@ -1,0 +1,72 @@
+---
+import CardForm from '../../components/CardForm.astro';
+import Layout from '../../layouts/Layout.astro';
+import { cardErrors, cardTitle, NEW_CARD, parseCard, type CardInput } from '../../lib/cards';
+import { confirmation } from '../../lib/confirmations';
+import { addCard, getCard, getCards, MAX_CARDS, updateCard } from '../../lib/db';
+import { getMemberGroups, type MemberGroup } from '../../lib/members';
+import { getSession } from '../../lib/session';
+import { sendDm } from '../../lib/slack';
+
+const user = getSession(Astro.cookies);
+if (!user) return Astro.redirect('/');
+
+const isNew = Astro.params.id === 'new';
+const id = Number(Astro.params.id);
+const existing = isNew || !Number.isInteger(id) ? undefined : getCard(user.userId, id);
+if (!isNew && !existing) return Astro.redirect('/');
+
+let groups: MemberGroup[] = [];
+let membersError = false;
+try {
+	groups = await getMemberGroups();
+} catch (e) {
+	console.error(e);
+	membersError = true;
+}
+
+let card: CardInput = existing ?? NEW_CARD;
+let errors: string[] = [];
+if (Astro.request.method === 'POST' && !membersError) {
+	const names = new Map(groups.flatMap((g) => g.members.map((m) => [m.id, m.name] as const)));
+	card = parseCard(await Astro.request.formData(), new Set(names.keys()));
+	errors = cardErrors(card);
+	if (isNew && getCards(user.userId).length >= MAX_CARDS) errors.push(`You can have up to ${MAX_CARDS} cards.`);
+	if (errors.length === 0) {
+		if (existing) updateCard(user.userId, existing.id, card);
+		else addCard(user, card);
+		const title = cardTitle(card, (m) => names.get(m) ?? m);
+		sendDm(user.userId, confirmation('saved', title, card, user.name)).catch((e) => console.error('Confirmation DM failed:', e));
+		return Astro.redirect('/?done=saved');
+	}
+}
+const heading = isNew ? 'New card' : 'Edit card';
+---
+
+<Layout title={`${heading} · Hololive Tracker`}>
+	<main>
+		<a class="back" href="/">← All cards</a>
+		<h1>{heading}</h1>
+		{errors.length > 0 && <ul class="error" role="alert">{errors.map((e) => <li>{e}</li>)}</ul>}
+		{membersError
+			? <p class="error" role="alert">Couldn't load the member list from Holodex. Nothing was changed. Reload to try again.</p>
+			: <CardForm card={card} groups={groups} isNew={isNew} />}
+	</main>
+</Layout>
+
+<style>
+	main {
+		max-width: 40rem;
+		margin: 0 auto;
+		padding: 2rem 1.25rem 4rem;
+	}
+
+	h1 {
+		margin: 0.5rem 0 1rem;
+		font-size: 1.8rem;
+	}
+
+	.error {
+		color: #ff8095;
+	}
+</style>
