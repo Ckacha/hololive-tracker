@@ -1,0 +1,63 @@
+---
+import { CUSTOM_MAX_MINUTES, type CustomTime } from '../lib/timings';
+
+interface Props {
+	time?: CustomTime;
+}
+const { time } = Astro.props;
+---
+
+<div class="custom">
+	<input type="number" name="custom_amount" min="1" max={CUSTOM_MAX_MINUTES / 60} step="1"
+		value={time?.amount} aria-label="Custom amount" />
+	<select name="custom_unit" aria-label="Custom unit">
+		<option value="hours" selected={time?.unit !== 'days'}>hours</option>
+		<option value="days" selected={time?.unit === 'days'}>days</option>
+	</select>
+	before
+	<button type="button" class="remove" aria-label="Remove this time">×</button>
+</div>
+
+<style>
+	.custom {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+		margin-top: 0.9rem;
+	}
+
+	.custom input,
+	.custom select {
+		padding: 0.35rem 0.5rem;
+		background: var(--bg);
+		color: var(--text);
+		border: 1px solid var(--border);
+		border-radius: 0.4rem;
+		font: inherit;
+	}
+
+	.custom input {
+		width: 4.5rem;
+	}
+
+	.remove {
+		padding: 0.2rem 0.6rem;
+		border: 0;
+		border-radius: 0.4rem;
+		background: none;
+		color: var(--muted);
+		font: 1.2rem/1 system-ui, sans-serif; 
+		cursor: pointer;
+	}
+
+	.remove:hover {
+		background: var(--surface-2);
+		color: var(--text);
+	}
+
+	.custom :is(input, select, button):focus-visible {
+		outline: 2px solid var(--gold);
+		outline-offset: 2px;
+	}
+</style>

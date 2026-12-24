@@ -130,6 +130,22 @@ export function registerUser(user: SlackUser): boolean {
   return !existed;
 }
 
+export interface Stats {
+  users: number;
+  activeUsers: number;
+  activeCards: number;
+}
+
+export function getStats(): Stats {
+  const row = open().prepare(`
+    SELECT (SELECT COUNT(*) FROM users) AS users,
+           COUNT(DISTINCT user_id) AS activeUsers,
+           COUNT(*) AS activeCards
+    FROM cards WHERE paused = 0
+  `).get();
+  return row as unknown as Stats;
+}
+
 export function deleteUser(userId: string): void {
   const d = open();
   for (const table of ['cards', 'watches', 'users']) d.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);

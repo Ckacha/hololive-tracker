@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { SITE_URL, SLACK_BOT_TOKEN, SLACK_CLIENT_ID, SLACK_CLIENT_SECRET, SLACK_SIGNING_SECRET } from './env';
+import type { Stats } from './db';
 import type { SlackUser } from './session';
 
 export const REDIRECT_URI = `${SITE_URL}/auth/callback`;
@@ -95,6 +96,19 @@ export const NOT_HELP_TEXT = 'Need some help? Ask `help` and I\'ll show you some
 
 export function isHelpRequest(text: string): boolean {
   return /\bhelp\b/i.test(text);
+}
+
+export function isStatsRequest(text: string): boolean {
+  return /\bstats\b/i.test(text);
+}
+
+export function statsText({ users, activeUsers, activeCards }: Stats): string {
+  return [
+    '*Bot stats*',
+    `• Signed-up users: ${users}`,
+    `• Users with an active card: ${activeUsers}`,
+    `• Active cards: ${activeCards}`,
+  ].join('\n');
 }
 
 export function isFromSlack(body: string, timestamp: string | null, signature: string | null): boolean {

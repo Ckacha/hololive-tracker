@@ -38,3 +38,4 @@ def _slack_setting(name: str) -> str:
 SLACK_BOT_TOKEN = _slack_setting("SLACK_BOT_TOKEN")
 SLACK_CHANNEL = _slack_setting("SLACK_CHANNEL")
 SLACK_SIGNING_SECRET = _slack_setting("SLACK_SIGNING_SECRET")
+SLACK_PING_GROUP = _slack_setting("SLACK_PING_GROUP")

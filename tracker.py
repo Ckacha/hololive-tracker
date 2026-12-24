@@ -10,10 +10,10 @@ from pathlib import Path
 import member_dms
 import slack_bot
 from config import (
-    API_KEY, BOT_ENV, DOWNLOAD_DIR, LEAD_MINUTES, LOOKAHEAD_HOURS, MAX_ATTEMPTS, ORG,
+    API_KEY, BOT_ENV, DOWNLOAD_DIR, LEAD_MINUTES, MAX_ATTEMPTS, ORG,
     POLL_SECONDS, RECORD, RECORD_ALL_KARAOKE, STATE_FILE,
 )
-from holodex import fetch_streams, is_karaoke, is_long_running, starts_after, starts_within
+from holodex import fetch_streams, is_karaoke, is_long_running, is_unarchived, starts_within
 from recorder import should_record, start_download
 
 log = logging.getLogger("tracker")
@@ -21,12 +21,26 @@ log = logging.getLogger("tracker")
 def load_state() -> dict:
     if STATE_FILE.exists():
         return json.loads(STATE_FILE.read_text(encoding="utf-8"))
-    return {"done": {}, "attempts": {}, "notified": {}}
+    return {"done": {}, "attempts": {}, "notified": {}, "notified_live": {}}
 
 def save_state(state: dict) -> None:
     tmp = STATE_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8") 
     tmp.replace(STATE_FILE)
+
+def notify_channel(video: dict, state: dict) -> None:
+    """Post an unarchived karaoke twice: when Holodex first lists it, and when it goes live (with a ping)."""
+    vid = video["id"]
+    live = video.get("status") == "live"
+    if not is_unarchived(video) or vid in state["notified_live" if live else "notified"]:
+        return
+    if not slack_bot.notify_karaoke(video, should_record(video), ping=live):
+        return
+    now = datetime.now(timezone.utc).isoformat()
+    state["notified"].setdefault(vid, now)
+    if live:
+        state["notified_live"][vid] = now
+    save_state(state)
 
 def git_version() -> str:
     try:
@@ -50,6 +64,7 @@ def main() -> None:
 
     state = load_state()
     state.setdefault("notified", {})
+    state.setdefault("notified_live", {})
     active: dict[str, subprocess.Popen] = {}
     stopping = False
 
@@ -65,7 +80,8 @@ def main() -> None:
 
     version = git_version()
     log.info("Starting up, %s bot, version %s", BOT_ENV, version)
-    slack_bot.notify_startup(version)  # DELETE THIS WHEN PROD IS READY IDIOT
+    if BOT_ENV != "prod":
+        slack_bot.notify_startup(version)
     if RECORD:
         log.info("Watching org=%s, dir=%s, record_all_karaoke=%s", ORG, DOWNLOAD_DIR, RECORD_ALL_KARAOKE)
     else:
@@ -101,12 +117,7 @@ def main() -> None:
             vid = video.get("id")
             if not vid or is_long_running(video) or not is_karaoke(video):
                 continue
-            if starts_after(video, LOOKAHEAD_HOURS):
-                continue
-            if vid not in state["notified"]:
-                if slack_bot.notify_karaoke(video, should_record(video)):
-                    state["notified"][vid] = datetime.now(timezone.utc).isoformat()
-                    save_state(state)
+            notify_channel(video, state)
             if not should_record(video) or vid in active or vid in state["done"]:
                 continue
             if state["attempts"].get(vid, 0) >= MAX_ATTEMPTS:

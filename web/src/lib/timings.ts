@@ -9,6 +9,11 @@ export const TIMINGS = [
 export const CUSTOM_UNITS = { hours: 60, days: 1440 } as const;
 export const CUSTOM_MAX_MINUTES = 7 * 1440;
 
+export interface CustomTime {
+  amount: number;
+  unit: keyof typeof CUSTOM_UNITS;
+}
+
 export interface Timings {
   onAnnounce: boolean;
   onLive: boolean;
@@ -23,22 +28,24 @@ export function isOn(t: Timings, key: string): boolean {
   return t.remindMinutes.includes(Number(key));
 }
 
-export function customOf(t: Timings): { amount: number | ''; unit: keyof typeof CUSTOM_UNITS } {
-  const minutes = t.remindMinutes.find((m) => !PRESET_MINUTES.has(m));
-  if (!minutes) return { amount: '', unit: 'hours' };
-  return minutes % 1440 === 0 ? { amount: minutes / 1440, unit: 'days' } : { amount: minutes / 60, unit: 'hours' };
+export function customTimes(t: Timings): CustomTime[] {
+  return t.remindMinutes
+    .filter((m) => !PRESET_MINUTES.has(m))
+    .map((m) => (m % 1440 === 0 ? { amount: m / 1440, unit: 'days' } : { amount: m / 60, unit: 'hours' }));
 }
 
 export function parseTimings(form: FormData): Timings {
   const picked = new Set(form.getAll('timing').map(String));
   const minutes = [...picked].filter((k) => PRESET_MINUTES.has(Number(k))).map(Number);
-  const amount = Number(form.get('custom_amount'));
-  const unit = String(form.get('custom_unit')) as keyof typeof CUSTOM_UNITS;
+  const units = form.getAll('custom_unit').map(String);
 
-  if (Number.isInteger(amount) && amount > 0 && unit in CUSTOM_UNITS) {
-    const custom = amount * CUSTOM_UNITS[unit];
+  form.getAll('custom_amount').forEach((value, i) => {
+    const amount = Number(value);
+    const unit = units[i];
+    if (!Number.isInteger(amount) || amount <= 0 || !Object.hasOwn(CUSTOM_UNITS, unit)) return;
+    const custom = amount * CUSTOM_UNITS[unit as CustomTime['unit']];
     if (custom <= CUSTOM_MAX_MINUTES) minutes.push(custom);
-  }
+  });
 
   return {
     onAnnounce: picked.has('announce'),

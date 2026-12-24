@@ -88,12 +88,6 @@ def starts_within(video: dict, minutes: int) -> bool:
     return (start - datetime.now(timezone.utc)).total_seconds() <= minutes * 60
 
 
-def starts_after(video: dict, hours: int) -> bool:
-    start = scheduled_start(video)
-    return video.get("status") != "live" and start is not None and \
-        (start - datetime.now(timezone.utc)).total_seconds() > hours * 3600
-
-
 def channel_name(video: dict) -> str:
     channel = video.get("channel", {})
     return channel.get("english_name") or channel.get("name") or "?"

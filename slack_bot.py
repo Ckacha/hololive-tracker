@@ -3,7 +3,7 @@ import logging
 import urllib.request
 
 from datetime import datetime, timedelta, timezone
-from config import BOT_ENV, SLACK_BOT_TOKEN, SLACK_CHANNEL
+from config import BOT_ENV, SLACK_BOT_TOKEN, SLACK_CHANNEL, SLACK_PING_GROUP
 from holodex import channel_name, fetch_streams, is_long_running, is_unarchived, scheduled_start
 
 log = logging.getLogger("tracker")
@@ -33,7 +33,7 @@ def format_when(video: dict) -> str:
     hours, mins = divmod(mins, 60)
     return f"{stamp} (in {hours}h {mins}m)" if hours else f"{stamp} (in {mins}m)"
 
-def build_karaoke_message(video: dict, will_record: bool) -> dict:
+def build_karaoke_message(video: dict, will_record: bool, ping: bool) -> dict:
     url = f"https://www.youtube.com/watch?v={video['id']}"
     member = channel_name(video)
     title = video.get("title") or url
@@ -42,6 +42,8 @@ def build_karaoke_message(video: dict, will_record: bool) -> dict:
     text = f":microphone: {kind}: *{member}*\n*When:* {when}\n<{url}|{title}>"
     if will_record:
         text += "\n:red_circle: Will be recorded"
+    if ping and SLACK_PING_GROUP:
+        text = f"<!subteam^{SLACK_PING_GROUP}>\n{text}"
     return {
         "channel": SLACK_CHANNEL,
         "text": f"{kind}: {member}, {when}",
@@ -77,10 +79,10 @@ def post_message(payload: dict) -> bool:
         return False
     return True
 
-def notify_karaoke(video: dict, will_record: bool) -> bool:
+def notify_karaoke(video: dict, will_record: bool, ping: bool = False) -> bool:
     if not enabled():
         return True
-    if not post_message(build_karaoke_message(video, will_record)):
+    if not post_message(build_karaoke_message(video, will_record, ping)):
         return False
     log.info("SLACK %s", video["id"])
     return True 
