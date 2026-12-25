@@ -1,0 +1,107 @@
+---
+// The "Turn on notifications" button. Used on the home page and in the card form.
+import '../styles/cards.css';
+import { VAPID_PUBLIC_KEY } from '../lib/env';
+---
+
+{/* data-key is our public key. The browser ties the device to it, so only our server can send to it. */}
+<div class="push" id="push" data-key={VAPID_PUBLIC_KEY}>
+	<p id="push-status" role="status">Checking notifications on this device…</p>
+	<button type="button" class="btn" id="push-button" hidden></button>
+</div>
+
+<script>
+	const root = document.querySelector<HTMLElement>('#push')!;
+	const status = root.querySelector<HTMLElement>('#push-status')!;
+	const button = root.querySelector<HTMLButtonElement>('#push-button')!;
+	const isApple = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+	
+	let on = false;
+	function show(text: string, label = '') {
+		status.textContent = text;
+		button.textContent = label;
+		button.hidden = !label;
+	}
+
+	function showState() {
+		if (on) show('Browser notifications are on for this device.', 'Turn off');
+		else if (Notification.permission === 'denied') show('Notifications are blocked. Allow them for this site in your browser settings, then reload.');
+		else show('Browser notifications are off for this device.', 'Turn on notifications');
+	}
+
+	async function send(action: 'check' | 'save' | 'remove', device: PushSubscription): Promise<boolean> {
+		const res = await fetch('/push', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ action, device }),
+		});
+		if (!res.ok) throw new Error(`/push ${action}: ${res.status}`);
+		return (await res.json()).on;
+	}
+
+	async function turnOn(reg: ServiceWorkerRegistration) {
+		if ((await Notification.requestPermission()) !== 'granted') return;
+		await (await reg.pushManager.getSubscription())?.unsubscribe();
+		const device = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: root.dataset.key });
+		on = await send('save', device);
+		await reg.showNotification('Notifications are on', { body: "This is what they'll look like.", icon: '/avatar.png' });
+	}
+
+	async function turnOff(reg: ServiceWorkerRegistration) {
+		const device = await reg.pushManager.getSubscription();
+		if (device) {
+			await send('remove', device);
+			await device.unsubscribe();
+		}
+		on = false;
+	}
+
+	async function start() {
+		if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
+			show(isApple
+				? 'To get notifications here, tap Share, then Add to Home Screen, and open the site from that icon.'
+				: "This browser can't show notifications.");
+			return;
+		}
+		await navigator.serviceWorker.register('/sw.js');
+		const reg = await navigator.serviceWorker.ready;
+		const device = await reg.pushManager.getSubscription();
+		on = Boolean(device && Notification.permission === 'granted' && (await send('check', device)));
+		showState();
+
+		button.addEventListener('click', async () => { 
+			button.disabled = true;
+			try {
+				await (on ? turnOff(reg) : turnOn(reg));
+				showState();
+			} catch (e) {
+				console.error(e);
+				show("That didn't work. Try again.", on ? 'Turn off' : 'Turn on notifications');
+			}
+			button.disabled = false;
+		});
+	}
+
+	start().catch((e) => {
+		console.error(e);
+		show("Couldn't set up notifications in this browser. Reload to try again.");
+	});
+</script>
+
+<style>
+	[hidden] {
+		display: none !important;
+	}
+
+	.push {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0.6rem 1rem;
+	}
+
+	p {
+		margin: 0;
+		color: var(--muted);
+	}
+</style>

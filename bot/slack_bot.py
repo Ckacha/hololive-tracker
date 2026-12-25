@@ -3,8 +3,8 @@ import logging
 import urllib.request
 
 from datetime import datetime, timedelta, timezone
-from config import BOT_ENV, SLACK_BOT_TOKEN, SLACK_CHANNEL, SLACK_PING_GROUP
-from holodex import channel_name, fetch_streams, is_long_running, is_unarchived, scheduled_start
+from bot.config import BOT_ENV, SLACK_BOT_TOKEN, SLACK_CHANNEL, SLACK_PING_GROUP
+from bot.holodex import channel_name, fetch_streams, is_long_running, is_unarchived, scheduled_start
 
 log = logging.getLogger("tracker")
 

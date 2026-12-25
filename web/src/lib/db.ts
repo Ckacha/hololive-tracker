@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Card, CardInput } from './cards';
@@ -7,15 +7,31 @@ import type { SlackUser } from './session';
 
 export const MAX_CARDS = 50;
 
+const MAX_PUSH_DEVICES = 10;
+const MIGRATIONS = resolve(REPO_ROOT, 'migrations');
+
 let db: DatabaseSync | undefined;
+
+function migrate(d: DatabaseSync): void {
+  const version = () => (d.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+  for (const file of readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort()) {
+    const number = parseInt(file, 10);
+    if (version() >= number) continue;
+    try {
+      d.exec(readFileSync(resolve(MIGRATIONS, file), 'utf-8'));
+    } catch (e) {
+      if (d.isTransaction) d.exec('ROLLBACK');
+      if (version() < number) throw e;
+    }
+  }
+}
 
 function open(): DatabaseSync {
   if (db) return db;
   const d = new DatabaseSync(DB_FILE);
   try {
     d.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;');
-    const { user_version } = d.prepare('PRAGMA user_version').get() as { user_version: number };
-    if (user_version < 1) d.exec(readFileSync(resolve(REPO_ROOT, 'migrations/001_cards.sql'), 'utf-8'));
+    migrate(d);
   } catch (e) {
     d.close();
     throw e;
@@ -36,6 +52,7 @@ interface CardRow {
   on_announce: number;
   on_live: number;
   remind_minutes: string;
+  send_to: string;
   paused: number;
 }
 
@@ -57,6 +74,7 @@ function rowToCard(r: CardRow): Card {
       onLive: r.on_live === 1,
       remindMinutes: split(r.remind_minutes).map(Number),
     },
+    sendTo: split(r.send_to),
     paused: r.paused === 1,
   };
 }
@@ -74,6 +92,7 @@ function cardValues(c: CardInput): (string | number)[] {
     c.timings.onAnnounce ? 1 : 0,
     c.timings.onLive ? 1 : 0,
     c.timings.remindMinutes.join(','),
+    c.sendTo.join(','),
     new Date().toISOString(),
   ];
 }
@@ -93,15 +112,15 @@ export function addCard(user: SlackUser, card: CardInput): void {
   ensureUser(d, user);
   d.prepare(`
     INSERT INTO cards (name, everyone, members, sources, types, topics, include_words, exclude_words,
-                       on_announce, on_live, remind_minutes, updated_at, user_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                       on_announce, on_live, remind_minutes, send_to, updated_at, user_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(...cardValues(card), user.userId);
 }
 
 export function updateCard(userId: string, id: number, card: CardInput): void {
   open().prepare(`
     UPDATE cards SET name = ?, everyone = ?, members = ?, sources = ?, types = ?, topics = ?, include_words = ?,
-                     exclude_words = ?, on_announce = ?, on_live = ?, remind_minutes = ?, updated_at = ?
+                     exclude_words = ?, on_announce = ?, on_live = ?, remind_minutes = ?, send_to = ?, updated_at = ?
     WHERE user_id = ? AND id = ?
   `).run(...cardValues(card), userId, id);
 }
@@ -130,6 +149,33 @@ export function registerUser(user: SlackUser): boolean {
   return !existed;
 }
 
+export interface PushDevice {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
+export function savePushDevice(user: SlackUser, device: PushDevice): void {
+  const d = open();
+  ensureUser(d, user);
+  d.prepare(`
+    INSERT INTO push_devices (endpoint, user_id, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth
+  `).run(device.endpoint, user.userId, device.p256dh, device.auth, new Date().toISOString());
+  d.prepare(`
+    DELETE FROM push_devices WHERE user_id = ? AND endpoint NOT IN
+      (SELECT endpoint FROM push_devices WHERE user_id = ? ORDER BY created_at DESC LIMIT ?)
+  `).run(user.userId, user.userId, MAX_PUSH_DEVICES);
+}
+
+export function hasPushDevice(userId: string, endpoint: string): boolean {
+  return open().prepare('SELECT 1 FROM push_devices WHERE user_id = ? AND endpoint = ?').get(userId, endpoint) !== undefined;
+}
+
+export function deletePushDevice(userId: string, endpoint: string): void {
+  open().prepare('DELETE FROM push_devices WHERE user_id = ? AND endpoint = ?').run(userId, endpoint);
+}
+
 export interface Stats {
   users: number;
   activeUsers: number;
@@ -148,5 +194,5 @@ export function getStats(): Stats {
 
 export function deleteUser(userId: string): void {
   const d = open();
-  for (const table of ['cards', 'watches', 'users']) d.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
+  for (const table of ['cards', 'watches', 'push_devices', 'users']) d.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
 }

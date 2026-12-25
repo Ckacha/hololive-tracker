@@ -1,9 +1,11 @@
 ---
 import '../styles/cards.css';
-import { cardPhrases, SOURCES, TOPICS, TYPES, type CardInput } from '../lib/cards';
+import { cardPhrases, SEND_TO, SOURCES, TOPICS, TYPES, type CardInput } from '../lib/cards';
+import { VAPID_PUBLIC_KEY } from '../lib/env';
 import type { MemberGroup } from '../lib/members';
 import { JAPANESE_NAMES, searchText } from '../lib/search';
 import CardSentence from './CardSentence.astro';
+import PushToggle from './PushToggle.astro';
 import TimingFields from './TimingFields.astro';
 
 interface Props {
@@ -12,6 +14,7 @@ interface Props {
 	isNew: boolean;
 }
 const { card, groups, isNew } = Astro.props;
+const sendOptions = SEND_TO.filter((s) => s.key !== 'push' || VAPID_PUBLIC_KEY);
 const names = new Map(groups.flatMap((g) => g.members.map((m) => [m.id, m.name] as const)));
 ---
 
@@ -77,6 +80,16 @@ const names = new Map(groups.flatMap((g) => g.members.map((m) => [m.id, m.name] 
 		<p class="uploads">Videos and shorts will be sent as soon as they're posted.</p>
 	</fieldset>
 
+	<fieldset id="part-how">
+		<legend>How should I send it?</legend>
+		<div class="chips">
+			{sendOptions.map((s) => (
+				<label class="chip"><input type="checkbox" name="send_to" value={s.key} checked={card.sendTo.includes(s.key)} />{s.label}</label>
+			))}
+		</div>
+		{VAPID_PUBLIC_KEY && <div class="push-setup"><PushToggle /></div>}
+	</fieldset>
+
 	<fieldset id="part-only">
 		<legend>Only some of them? <small>Leave this empty to get everything.</small></legend>
 		<div class="chips">
@@ -130,6 +143,8 @@ const names = new Map(groups.flatMap((g) => g.members.map((m) => [m.id, m.name] 
 		one('.members').hidden = card.everyone;
 		one('.times').hidden = !hasTimed(card);
 		one('.uploads').hidden = !hasUploads(card);
+		const pushSetup = form.querySelector<HTMLElement>('.push-setup');
+		if (pushSetup) pushSetup.hidden = !card.sendTo.includes('push');
 		return phrases;
 	}
 
@@ -157,7 +172,7 @@ const names = new Map(groups.flatMap((g) => g.members.map((m) => [m.id, m.name] 
 	});
 
 	const phrases = sync();
-	show((['who', 'what', 'where', 'when'] as const).find((p) => !phrases[p]) ?? 'who');
+	show((['who', 'what', 'where', 'when', 'how'] as const).find((p) => !phrases[p]) ?? 'who');
 </script>
 
 <style>
@@ -299,6 +314,10 @@ const names = new Map(groups.flatMap((g) => g.members.map((m) => [m.id, m.name] 
 	.face:has(:focus-visible) {
 		outline: 2px solid var(--text);
 		outline-offset: -2px;
+	}
+
+	.push-setup {
+		margin-top: 0.9rem;
 	}
 
 	.uploads {

@@ -3,8 +3,8 @@ import sqlite3
 
 from dataclasses import dataclass
 from datetime import datetime
-from config import ORG
-from holodex import KARAOKE_WORDS, channel_name, contains_any, is_unarchived, parse_time, video_type
+from bot.config import ORG
+from bot.holodex import KARAOKE_WORDS, channel_name, contains_any, is_unarchived, parse_time, video_type
 
 MEMBERS_ONLY_WORDS = ["members only", "member only", "membership", "メン限", "メンバー限定", "メンバーシップ限定"]
 UNLISTED_GROUPS = ("HOLOSTARS", "Official", "Misc", "mekPark")
@@ -43,6 +43,7 @@ class Card:
     announce: bool
     live: bool
     minutes: list[int]
+    send_to: frozenset[str]
     updated_at: datetime
 
     @classmethod
@@ -60,6 +61,7 @@ class Card:
             announce=row["on_announce"] == 1,
             live=row["on_live"] == 1,
             minutes=[int(m) for m in split_list(row["remind_minutes"])],
+            send_to=frozenset(split_list(row["send_to"])),
             updated_at=parse_time(row["updated_at"]),
         )
 

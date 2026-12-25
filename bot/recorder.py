@@ -1,8 +1,8 @@
 import logging
 import subprocess
 
-from config import COOKIES_FILE, DOWNLOAD_DIR, RECORD, RECORD_ALL_KARAOKE
-from holodex import channel_name, is_karaoke, is_unarchived
+from bot.config import COOKIES_FILE, DOWNLOAD_DIR, RECORD, RECORD_ALL_KARAOKE
+from bot.holodex import channel_name, is_karaoke, is_unarchived
 
 log = logging.getLogger("tracker")
 

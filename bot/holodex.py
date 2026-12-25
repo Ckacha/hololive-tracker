@@ -3,7 +3,7 @@ import urllib.parse
 import urllib.request
 
 from datetime import datetime, timezone
-from config import API_KEY, CHANNEL_IDS, DM_LOOKAHEAD_HOURS, LOOKAHEAD_HOURS, ORG
+from bot.config import API_KEY, CHANNEL_IDS, DM_LOOKAHEAD_HOURS, LOOKAHEAD_HOURS, ORG
 
 HOLODEX_URL = "https://holodex.net/api/v2"
 

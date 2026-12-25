@@ -8,10 +8,11 @@ interface Props {
 const { phrases, editable = false } = Astro.props;
 
 const LEAD: Record<Part, string> = {
-	what: 'DM me about ',
+	what: 'Tell me about ',
 	who: ' from ',
 	where: ', checking ',
 	when: '. Send it ',
+	how: ' by ',
 	only: '. ',
 };
 const parts = (Object.keys(LEAD) as Part[]).filter((p) => editable || p !== 'only' || phrases.only);

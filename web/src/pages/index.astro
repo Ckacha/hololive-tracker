@@ -1,8 +1,9 @@
 ---
 import NotificationCard from '../components/NotificationCard.astro';
+import PushToggle from '../components/PushToggle.astro';
 import Layout from '../layouts/Layout.astro';
 import { getCards } from '../lib/db';
-import { missingAuthSettings } from '../lib/env';
+import { missingAuthSettings, VAPID_PUBLIC_KEY } from '../lib/env';
 import { getMemberGroups, type MemberGroup } from '../lib/members';
 import { getSession } from '../lib/session';
 import { manageAppsUrl } from '../lib/slack';
@@ -66,8 +67,9 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 				<>
 					<p class="intro">
 						Each card will have its own unique notification(like who it's about, where to look, what counts, and when the bot
-						sends you a Slack DM!). If two cards match the same stream, you still get one DM.
+						messages you!). If two cards match the same stream, you still get one message.
 					</p>
+					{VAPID_PUBLIC_KEY && <div class="push-setup"><PushToggle /></div>}
 					<div class="bar">
 						<h2>Your current notification settings</h2>
 						<a class="btn primary" href="/cards/new">+ New card</a>
@@ -75,7 +77,7 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 					{done && <p class="ok" role="status">{done}</p>}
 					{membersError && <p class="error">Couldn't load member names from Holodex. Reload to try again.</p>}
 					{cards.length === 0
-						? <p class="muted">No cards yet. Make one to start getting DMs.</p>
+						? <p class="muted">No cards yet. Make one to start getting notifications.</p>
 						: <div class="cards">{cards.map((c) => <NotificationCard card={c} members={members} />)}</div>}
 				</>
 			) : missing.length ? (
@@ -235,6 +237,10 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 	.info a:focus-visible {
 		outline: 2px solid var(--gold);
 		outline-offset: 2px;
+	}
+
+	.push-setup {
+		margin-bottom: 2rem;
 	}
 
 	.bar {

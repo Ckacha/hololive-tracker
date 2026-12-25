@@ -22,6 +22,11 @@ export const TOPICS = [
   { key: '3d', label: '3D', phrase: '3D' },
 ] as const;
 
+export const SEND_TO = [
+  { key: 'slack', label: 'Slack DM', phrase: 'Slack DM' },
+  { key: 'push', label: 'Browser notification', phrase: 'browser notification' },
+] as const;
+
 type Option = { key: string; label: string; phrase: string };
 
 export interface CardInput {
@@ -34,6 +39,7 @@ export interface CardInput {
   includeWords: string[];
   excludeWords: string[];
   timings: Timings;
+  sendTo: string[];
 }
 
 export interface Card extends CardInput {
@@ -51,6 +57,7 @@ export const NEW_CARD: CardInput = {
   includeWords: [],
   excludeWords: [],
   timings: { onAnnounce: false, onLive: true, remindMinutes: [] },
+  sendTo: ['slack'],
 };
 
 const NAME_MAX = 80;
@@ -85,6 +92,7 @@ export function parseCard(form: FormData, knownMembers: Set<string>): CardInput 
     includeWords: parseWords(form.get('include_words')),
     excludeWords: parseWords(form.get('exclude_words')),
     timings: parseTimings(form),
+    sendTo: picked('send_to', SEND_TO),
   };
 }
 
@@ -94,6 +102,7 @@ export function cardErrors(c: CardInput): string[] {
   if (c.sources.length === 0) errors.push('Pick where to look: self channel, named in title or channel mention.');
   if (c.types.length === 0) errors.push('Pick at least one type, like livestream or video.');
   if (hasTimed(c) && !hasTimings(c.timings)) errors.push('Pick at least one time for livestreams and premieres.');
+  if (c.sendTo.length === 0) errors.push('Pick how to send it: Slack DM or browser notification.');
   return errors;
 }
 
@@ -104,7 +113,7 @@ export function cardTitle(c: CardInput, nameOf: (id: string) => string): string 
   return c.members.length > 2 ? `${names} +${c.members.length - 2}` : names;
 }
 
-export const PARTS = ['what', 'who', 'where', 'when', 'only'] as const;
+export const PARTS = ['what', 'who', 'where', 'when', 'how', 'only'] as const;
 export type Part = (typeof PARTS)[number];
 
 export const PART_PROMPTS: Record<Part, string> = {
@@ -112,6 +121,7 @@ export const PART_PROMPTS: Record<Part, string> = {
   who: 'pick members',
   where: 'pick where to look',
   when: 'pick a time',
+  how: 'pick how to send it',
   only: '+ add a filter',
 };
 
@@ -137,6 +147,7 @@ export function cardPhrases(c: CardInput, nameOf: (id: string) => string): Recor
     who: c.everyone ? 'everyone' : andList.format(names),
     where: andList.format(phrasesOf(SOURCES, c.sources)),
     when: whenPhrase(c),
+    how: andList.format(phrasesOf(SEND_TO, c.sendTo)),
     only: filters && `Only ${filters}`,
   };
 }
