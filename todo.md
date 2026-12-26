@@ -1,4 +1,4 @@
-more ways to notify people
+more ways to notify people?
     add a way to let each card pick where to send (slack / calendar / email / push)
     gcal
         https://developers.google.com/workspace/calendar/api/guides/create-events
@@ -6,9 +6,6 @@ more ways to notify people
     email
         https://resend.com/docs/send-with-python
         make a resend account, verify ckacha.dev, get their email from slack sign-in, bot sends the email
-    phone/browser push notif
-        https://web.dev/articles/push-notifications-overview
-        add a "turn on notifications" button, save each device, bot sends to it with pywebpush
 
 idea is a yt-dlp thing on hakos that can both record and upload unarchived kareokes or smjth
     make the download feature work eventaully

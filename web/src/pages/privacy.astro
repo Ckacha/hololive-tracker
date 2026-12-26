@@ -1,0 +1,90 @@
+---
+// google auth yippieeeeee
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="Privacy · Hololive Tracker">
+	<main>
+		<a href="/">← Home</a>
+		<h1>Privacy</h1>
+		<p>Last updated December 25, 2026</p>
+		<p>
+			Hololive Tracker tells you about hololive streams you pick. It's a fan project and isn't run by hololive or COVER
+			Corp. It has no ads or tracking, and your data is never sold.
+		</p>
+
+		<h2>What it stores</h2>
+		<ul>
+			<li><strong>Slack:</strong> your user ID, workspace ID and name, so you can sign in and get DMs.</li>
+			<li><strong>Your cards:</strong> the members, times and filters you pick.</li>
+			<li><strong>Alerts:</strong> which ones you were sent, for about 14 days, so you don't get repeats.</li>
+			<li><strong>Browser notifications, if you turn them on:</strong> the address and keys your browser gives out for sending them.</li>
+			<li>
+				<strong>Google Calendar, if you connect it:</strong> an access token, the ID of the calendar the app made, and
+				the stream events it added.
+			</li>
+			<li><strong>Cookies:</strong> one keeps you signed in for up to 30 days, with your Slack name and picture. Short-lived ones protect sign-in.</li>
+		</ul>
+
+		<h2>Google Calendar</h2>
+		<p>
+			The app makes its own "Hololive" calendar and only adds, changes and removes events there. It can't see your other
+			calendars. Your Google data is only used for this. It isn't shared, used for ads, or used to train AI.
+		</p>
+		<p>
+			Hololive Tracker's use and transfer of information received from Google APIs adheres to the
+			<a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
+			including the Limited Use requirements.
+		</p>
+
+		<h2>Who else handles it</h2>
+		<p>
+			Messages go through Slack, calendar events go through Google, and browser notifications go through your browser's
+			push service. Stream info comes from Holodex, which isn't sent anything about you.
+		</p>
+
+		<h2>Deleting your data</h2>
+		<ul>
+			<li>
+				<strong>Google Calendar:</strong> press Disconnect on the home page. That deletes the Hololive calendar and the
+				app's access. You can also remove access in your <a href="https://myaccount.google.com/connections">Google Account</a>.
+			</li>
+			<li><strong>Everything:</strong> remove the app's authorization in Slack, and your account, cards and connections are deleted.</li>
+			<li>Copies can stay in server backups and logs for a while after that.</li>
+		</ul>
+
+		<h2>Questions</h2>
+		<p>Open an issue on <a href="https://github.com/Ckacha/hololive-tracker/issues">GitHub</a>.</p>
+	</main>
+</Layout>
+
+<style>
+	main {
+		max-width: 40rem;
+		margin: 0 auto;
+		padding: 2rem 1.25rem 4rem;
+		line-height: 1.6;
+	}
+
+	h1 {
+		margin: 0.5rem 0;
+		font-size: 1.8rem;
+	}
+
+	h2 {
+		margin: 1.75rem 0 0.5rem;
+		font-size: 1.1rem;
+	}
+
+	ul {
+		padding-left: 1.2rem;
+	}
+
+	li + li {
+		margin-top: 0.4rem;
+	}
+
+	a {
+		color: var(--blue);
+	}
+</style>

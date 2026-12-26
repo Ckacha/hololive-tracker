@@ -1,0 +1,56 @@
+---
+import '../styles/cards.css';
+
+interface Props {
+	name: string;
+	on?: boolean;
+	[attribute: string]: unknown;
+}
+const { name, on, ...attributes } = Astro.props;
+---
+
+<div class="service" {...attributes}>
+	<div class="text">
+		<strong>{name}</strong>
+		<span class="mark" role="img" data-on={String(on ?? false)} aria-label={on ? 'On' : 'Off'} hidden={on === undefined}>{on ? '✓' : '✗'}</span>
+		<slot name="status" />
+	</div>
+	<slot />
+</div>
+
+<style>
+	.service {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+
+	.text {
+		min-width: 0;
+	}
+
+	.mark {
+		margin-left: 0.35rem;
+		color: var(--muted);
+		font-weight: 700;
+	}
+
+	.mark[data-on='true'] {
+		color: #4ade80;
+	}
+
+	.service :global(p:empty) {
+		display: none;
+	}
+
+	.service :global(p) {
+		margin: 0;
+		color: var(--muted);
+		font-size: 0.9rem;
+	}
+
+	.service :global(.btn) {
+		flex: none;
+	}
+</style>

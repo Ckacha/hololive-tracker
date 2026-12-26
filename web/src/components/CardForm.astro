@@ -2,6 +2,7 @@
 import '../styles/cards.css';
 import { cardPhrases, SEND_TO, SOURCES, TOPICS, TYPES, type CardInput } from '../lib/cards';
 import { VAPID_PUBLIC_KEY } from '../lib/env';
+import { googleReady } from '../lib/google';
 import type { MemberGroup } from '../lib/members';
 import { JAPANESE_NAMES, searchText } from '../lib/search';
 import CardSentence from './CardSentence.astro';
@@ -12,9 +13,11 @@ interface Props {
 	card: CardInput;
 	groups: MemberGroup[];
 	isNew: boolean;
+	calendarConnected: boolean;
 }
-const { card, groups, isNew } = Astro.props;
-const sendOptions = SEND_TO.filter((s) => s.key !== 'push' || VAPID_PUBLIC_KEY);
+const { card, groups, isNew, calendarConnected } = Astro.props;
+const available: Record<string, boolean> = { slack: true, push: Boolean(VAPID_PUBLIC_KEY), calendar: googleReady };
+const sendOptions = SEND_TO.filter((s) => available[s.key]);
 const names = new Map(groups.flatMap((g) => g.members.map((m) => [m.id, m.name] as const)));
 ---
 
@@ -88,6 +91,10 @@ const names = new Map(groups.flatMap((g) => g.members.map((m) => [m.id, m.name] 
 			))}
 		</div>
 		{VAPID_PUBLIC_KEY && <div class="push-setup"><PushToggle /></div>}
+		<p class="calendar-note">
+			Google Calendar gets an event for each livestream or premiere once it's scheduled. The times you picked become its reminders.
+			{!calendarConnected && ' You\'ll connect your Google account after you save.'}
+		</p>
 	</fieldset>
 
 	<fieldset id="part-only">
@@ -145,6 +152,7 @@ const names = new Map(groups.flatMap((g) => g.members.map((m) => [m.id, m.name] 
 		one('.uploads').hidden = !hasUploads(card);
 		const pushSetup = form.querySelector<HTMLElement>('.push-setup');
 		if (pushSetup) pushSetup.hidden = !card.sendTo.includes('push');
+		one('.calendar-note').hidden = !card.sendTo.includes('calendar');
 		return phrases;
 	}
 
@@ -318,6 +326,11 @@ const names = new Map(groups.flatMap((g) => g.members.map((m) => [m.id, m.name] 
 
 	.push-setup {
 		margin-top: 0.9rem;
+	}
+
+	.calendar-note {
+		margin: 0.9rem 0 0;
+		color: var(--muted);
 	}
 
 	.uploads {

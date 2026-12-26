@@ -25,6 +25,7 @@ export const TOPICS = [
 export const SEND_TO = [
   { key: 'slack', label: 'Slack DM', phrase: 'Slack DM' },
   { key: 'push', label: 'Browser notification', phrase: 'browser notification' },
+  { key: 'calendar', label: 'Google Calendar', phrase: 'Google Calendar' },
 ] as const;
 
 type Option = { key: string; label: string; phrase: string };
@@ -102,7 +103,10 @@ export function cardErrors(c: CardInput): string[] {
   if (c.sources.length === 0) errors.push('Pick where to look: self channel, named in title or channel mention.');
   if (c.types.length === 0) errors.push('Pick at least one type, like livestream or video.');
   if (hasTimed(c) && !hasTimings(c.timings)) errors.push('Pick at least one time for livestreams and premieres.');
-  if (c.sendTo.length === 0) errors.push('Pick how to send it: Slack DM or browser notification.');
+  if (c.sendTo.length === 0) errors.push('Pick how to send it, like Slack DM or browser notification.');
+  if (!hasTimed(c) && hasUploads(c) && c.sendTo.length === 1 && c.sendTo[0] === 'calendar') {
+    errors.push('Google Calendar only works for livestreams and premieres. Pick another way to send videos and shorts.');
+  }
   return errors;
 }
 

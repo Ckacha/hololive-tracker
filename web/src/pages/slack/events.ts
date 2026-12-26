@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { deleteUser, getStats } from '../../lib/db';
+import { disconnectGoogle } from '../../lib/google';
 import { NOT_HELP_TEXT, helpText, isFromSlack, isHelpRequest, isStatsRequest, sendDm, statsText } from '../../lib/slack';
 
 function replyTo(text: string): string {
@@ -30,7 +31,10 @@ export const POST: APIRoute = async ({ request }) => {
 
   if (payload.type === 'event_callback' && event?.type === 'tokens_revoked') {
     const userIds: string[] = event.tokens?.oauth ?? [];
-    for (const id of userIds) deleteUser(id);
+    for (const id of userIds) {
+      await disconnectGoogle(id).catch((e) => console.error('Google Calendar cleanup failed:', e));
+      deleteUser(id);
+    }
     console.log(`Slack tokens_revoked: removed ${userIds.length} user(s)`);
   }
 

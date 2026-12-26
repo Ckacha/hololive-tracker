@@ -4,6 +4,7 @@ import Layout from '../../layouts/Layout.astro';
 import { cardErrors, cardTitle, NEW_CARD, parseCard, type CardInput } from '../../lib/cards';
 import { confirmation } from '../../lib/confirmations';
 import { addCard, getCard, getCards, MAX_CARDS, updateCard } from '../../lib/db';
+import { googleReady, isConnected } from '../../lib/google';
 import { getMemberGroups, type MemberGroup } from '../../lib/members';
 import { getSession } from '../../lib/session';
 import { sendDm } from '../../lib/slack';
@@ -15,6 +16,8 @@ const isNew = Astro.params.id === 'new';
 const id = Number(Astro.params.id);
 const existing = isNew || !Number.isInteger(id) ? undefined : getCard(user.userId, id);
 if (!isNew && !existing) return Astro.redirect('/');
+
+const calendarConnected = isConnected(user.userId);
 
 let groups: MemberGroup[] = [];
 let membersError = false;
@@ -37,7 +40,8 @@ if (Astro.request.method === 'POST' && !membersError) {
 		else addCard(user, card);
 		const title = cardTitle(card, (m) => names.get(m) ?? m);
 		sendDm(user.userId, confirmation('saved', title, card, user.name)).catch((e) => console.error('Confirmation DM failed:', e));
-		return Astro.redirect('/?done=saved');
+		const connectNext = card.sendTo.includes('calendar') && googleReady && !calendarConnected;
+		return Astro.redirect(connectNext ? '/calendar/connect' : '/?done=saved');
 	}
 }
 const heading = isNew ? 'New card' : 'Edit card';
@@ -50,7 +54,7 @@ const heading = isNew ? 'New card' : 'Edit card';
 		{errors.length > 0 && <ul class="error" role="alert">{errors.map((e) => <li>{e}</li>)}</ul>}
 		{membersError
 			? <p class="error" role="alert">Couldn't load the member list from Holodex. Nothing was changed. Reload to try again.</p>
-			: <CardForm card={card} groups={groups} isNew={isNew} />}
+			: <CardForm card={card} groups={groups} isNew={isNew} calendarConnected={calendarConnected} />}
 	</main>
 </Layout>
 

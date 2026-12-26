@@ -1,9 +1,11 @@
 ---
+import GoogleCalendar from '../components/GoogleCalendar.astro';
 import NotificationCard from '../components/NotificationCard.astro';
 import PushToggle from '../components/PushToggle.astro';
 import Layout from '../layouts/Layout.astro';
 import { getCards } from '../lib/db';
 import { missingAuthSettings, VAPID_PUBLIC_KEY } from '../lib/env';
+import { googleReady, isConnected } from '../lib/google';
 import { getMemberGroups, type MemberGroup } from '../lib/members';
 import { getSession } from '../lib/session';
 import { manageAppsUrl } from '../lib/slack';
@@ -11,6 +13,7 @@ import { manageAppsUrl } from '../lib/slack';
 const user = getSession(Astro.cookies);
 const missing = missingAuthSettings();
 const cards = user ? getCards(user.userId) : [];
+const usesCalendar = cards.some((c) => !c.paused && c.sendTo.includes('calendar'));
 
 let groups: MemberGroup[] = [];
 let membersError = false;
@@ -29,6 +32,8 @@ const DONE: Record<string, string> = {
 	paused: 'Card paused.',
 	resumed: 'Card resumed.',
 	deleted: 'Card deleted.',
+	calendar: 'Google Calendar connected.',
+	'calendar-off': 'Google Calendar disconnected.',
 };
 const done = DONE[Astro.url.searchParams.get('done') ?? ''];
 
@@ -38,6 +43,9 @@ const errors: Record<string, string> = {
 	state: 'Sign-in has expired. Try again.',
 	workspace: 'That Slack workspace isn\'t the one the bot lives in.',
 	slack: 'Slack sign-in failed. Check the server log.',
+	google: 'Connecting Google Calendar failed. Try again.',
+	'google-denied': 'Google Calendar wasn\'t connected because it didn\'t get permission.',
+	'google-cleanup': 'Google Calendar is disconnected, but the Hololive calendar couldn\'t be deleted. You can delete it in Google Calendar.',
 };
 const error = errors[Astro.url.searchParams.get('error') ?? ''];
 ---
@@ -61,42 +69,45 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 		</header>
 
 		{error && <p class="error" role="alert">{error}</p>}
+		{done && <p class="ok" role="status">{done}</p>}
 
 		{
 			user ? (
 				<>
-					<p class="intro">
-						Each card will have its own unique notification(like who it's about, where to look, what counts, and when the bot
-						messages you!). If two cards match the same stream, you still get one message.
-					</p>
-					{VAPID_PUBLIC_KEY && <div class="push-setup"><PushToggle /></div>}
-					<div class="bar">
-						<h2>Your current notification settings</h2>
-						<a class="btn primary" href="/cards/new">+ New card</a>
-					</div>
-					{done && <p class="ok" role="status">{done}</p>}
-					{membersError && <p class="error">Couldn't load member names from Holodex. Reload to try again.</p>}
-					{cards.length === 0
-						? <p class="muted">No cards yet. Make one to start getting notifications.</p>
-						: <div class="cards">{cards.map((c) => <NotificationCard card={c} members={members} />)}</div>}
+					<section>
+						<div class="bar">
+							<h2>Your cards</h2>
+							<a class="btn primary" href="/cards/new">+ New card</a>
+						</div>
+						{membersError && <p class="error">Couldn't load member names from Holodex. Reload to try again.</p>}
+						{cards.length === 0
+							? <p class="muted">No cards yet. Make one to pick who you hear about, when and how.</p>
+							: <div class="cards">{cards.map((c) => <NotificationCard card={c} members={members} />)}</div>}
+					</section>
+
+					{(VAPID_PUBLIC_KEY || googleReady) && (
+						<section>
+							<h2>Connections</h2>
+							<div class="services">
+								{VAPID_PUBLIC_KEY && <PushToggle />}
+								{googleReady && <GoogleCalendar connected={isConnected(user.userId)} used={usesCalendar} />}
+							</div>
+						</section>
+					)}
 				</>
 			) : missing.length ? (
 				<p class="error">Missing in <code>.env</code>: {missing.join(', ')}</p>
 			) : (
-				<a class="slack-btn" href="/auth/slack">Sign in with Slack</a>
+				<>
+					<p class="muted">Get told when the hololive members you pick go live.</p>
+					<a class="slack-btn" href="/auth/slack">Sign in with Slack</a>
+				</>
 			)
 		}
 
-		<footer class="info">
-			<h2>Info</h2>
-			<ul>
-				<li>Stop a notification: pause or delete its card.</li>
-				<li>
-					Disconnect: open <a href={manageAppsUrl()}>Manage apps</a> in Slack, find this app, and remove your
-					authorization. Your settings are deleted and the bot stops messaging you.
-				</li>
-				<li>DM the bot "help" in Slack to see these options there.</li>
-			</ul>
+		<footer>
+			<a href="/privacy">Privacy</a>
+			{user && <span>To delete your account, remove this app in Slack's <a href={manageAppsUrl()}>Manage apps</a>.</span>}
 		</footer>
 	</main>
 </Layout>
@@ -199,17 +210,27 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 	}
 
 	h2 {
+		margin: 0;
 		font-size: 1.1rem;
-		margin: 1.75rem 0 0.6rem;
 	}
 
-	.intro {
-		color: var(--muted);
-		margin: 0 0 2rem;
-		max-width: 44rem;
+	section + section {
+		margin-top: 3rem;
 	}
 
-	.info {
+	.services {
+		display: grid;
+		gap: 1.1rem;
+		margin-top: 1rem;
+		padding: 1.1rem;
+		border-radius: 0.75rem;
+		background: var(--surface);
+	}
+
+	footer {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem 1.5rem;
 		margin-top: 4rem;
 		padding-top: 1rem;
 		border-top: 1px solid var(--border);
@@ -217,30 +238,13 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 		font-size: 0.9rem;
 	}
 
-	.info h2 {
-		margin-top: 0;
-	}
-
-	.info ul {
-		margin: 0;
-		padding-left: 1.2rem;
-	}
-
-	.info li + li {
-		margin-top: 0.4rem;
-	}
-
-	.info a {
+	footer a {
 		color: var(--blue);
 	}
 
-	.info a:focus-visible {
+	footer a:focus-visible {
 		outline: 2px solid var(--gold);
 		outline-offset: 2px;
-	}
-
-	.push-setup {
-		margin-bottom: 2rem;
 	}
 
 	.bar {
@@ -249,10 +253,6 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 		justify-content: space-between;
 		gap: 1rem;
 		margin-bottom: 1rem;
-	}
-
-	.bar h2 {
-		margin: 0;
 	}
 
 	.cards {

@@ -1,18 +1,19 @@
 ---
 // The "Turn on notifications" button. Used on the home page and in the card form.
-import '../styles/cards.css';
 import { VAPID_PUBLIC_KEY } from '../lib/env';
+import ServiceRow from './ServiceRow.astro';
 ---
 
 {/* data-key is our public key. The browser ties the device to it, so only our server can send to it. */}
-<div class="push" id="push" data-key={VAPID_PUBLIC_KEY}>
-	<p id="push-status" role="status">Checking notifications on this device…</p>
+<ServiceRow name="Browser notifications" id="push" data-key={VAPID_PUBLIC_KEY}>
+	<p slot="status" id="push-status" role="status">Checking this device…</p>
 	<button type="button" class="btn" id="push-button" hidden></button>
-</div>
+</ServiceRow>
 
 <script>
 	const root = document.querySelector<HTMLElement>('#push')!;
 	const status = root.querySelector<HTMLElement>('#push-status')!;
+	const mark = root.querySelector<HTMLElement>('.mark')!;
 	const button = root.querySelector<HTMLButtonElement>('#push-button')!;
 	const isApple = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 	
@@ -21,12 +22,16 @@ import { VAPID_PUBLIC_KEY } from '../lib/env';
 		status.textContent = text;
 		button.textContent = label;
 		button.hidden = !label;
+		mark.textContent = on ? '✓' : '✗';
+		mark.dataset.on = String(on);
+		mark.setAttribute('aria-label', on ? 'On' : 'Off');
+		mark.hidden = false;
 	}
 
 	function showState() {
-		if (on) show('Browser notifications are on for this device.', 'Turn off');
-		else if (Notification.permission === 'denied') show('Notifications are blocked. Allow them for this site in your browser settings, then reload.');
-		else show('Browser notifications are off for this device.', 'Turn on notifications');
+		if (on) show('', 'Turn off');
+		else if (Notification.permission === 'denied') show('Blocked. Allow them for this site in your browser settings, then reload.');
+		else show('', 'Turn on');
 	}
 
 	async function send(action: 'check' | 'save' | 'remove', device: PushSubscription): Promise<boolean> {
@@ -76,7 +81,7 @@ import { VAPID_PUBLIC_KEY } from '../lib/env';
 				showState();
 			} catch (e) {
 				console.error(e);
-				show("That didn't work. Try again.", on ? 'Turn off' : 'Turn on notifications');
+				show("That didn't work. Try again.", on ? 'Turn off' : 'Turn on');
 			}
 			button.disabled = false;
 		});
@@ -84,24 +89,12 @@ import { VAPID_PUBLIC_KEY } from '../lib/env';
 
 	start().catch((e) => {
 		console.error(e);
-		show("Couldn't set up notifications in this browser. Reload to try again.");
+		show("Couldn't start in this browser. Reload to try again.");
 	});
 </script>
 
 <style>
 	[hidden] {
 		display: none !important;
-	}
-
-	.push {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 0.6rem 1rem;
-	}
-
-	p {
-		margin: 0;
-		color: var(--muted);
 	}
 </style>

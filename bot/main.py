@@ -6,7 +6,7 @@ import sys
 import time
 from datetime import datetime, timezone
 
-from bot import member_dms, push, slack_bot
+from bot import gcal, member_dms, push, slack_bot
 from bot.config import (
     API_KEY, BOT_ENV, DOWNLOAD_DIR, LEAD_MINUTES, MAX_ATTEMPTS, ORG,
     POLL_SECONDS, RECORD, RECORD_ALL_KARAOKE, ROOT, STATE_FILE,
@@ -79,6 +79,7 @@ def main() -> None:
     version = git_version()
     log.info("Starting up, %s bot, version %s", BOT_ENV, version)
     log.info("Browser push: %s", push.status())
+    log.info("Google Calendar: %s", gcal.status())
     if BOT_ENV != "prod":
         slack_bot.notify_startup(version)
     if RECORD:
@@ -123,6 +124,11 @@ def main() -> None:
                 continue
             if starts_within(video, LEAD_MINUTES):
                 active[vid] = start_download(video)
+
+        try:
+            gcal.sync_calendars(streams)
+        except Exception as e:
+            log.warning("Google Calendar sync failed: %s", e)
 
         for _ in range(POLL_SECONDS):
             if stopping:

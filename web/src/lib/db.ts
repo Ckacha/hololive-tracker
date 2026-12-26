@@ -176,6 +176,36 @@ export function deletePushDevice(userId: string, endpoint: string): void {
   open().prepare('DELETE FROM push_devices WHERE user_id = ? AND endpoint = ?').run(userId, endpoint);
 }
 
+export interface CalendarAccount {
+  refreshToken: string;
+  calendarId: string;
+}
+
+export function getCalendarAccount(userId: string): CalendarAccount | undefined {
+  const row = open()
+    .prepare('SELECT refresh_token AS refreshToken, calendar_id AS calendarId FROM calendar_accounts WHERE user_id = ?')
+    .get(userId);
+  return row as unknown as CalendarAccount | undefined;
+}
+
+export function saveCalendarAccount(user: SlackUser, refreshToken: string, calendarId: string): void {
+  const d = open();
+  ensureUser(d, user);
+  if (getCalendarAccount(user.userId)?.calendarId !== calendarId) {
+    d.prepare('DELETE FROM calendar_events WHERE user_id = ?').run(user.userId);
+  }
+  d.prepare(`
+    INSERT INTO calendar_accounts (user_id, refresh_token, calendar_id, connected_at) VALUES (?, ?, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET refresh_token = excluded.refresh_token, calendar_id = excluded.calendar_id,
+                                       connected_at = excluded.connected_at
+  `).run(user.userId, refreshToken, calendarId, new Date().toISOString());
+}
+
+export function deleteCalendarAccount(userId: string): void {
+  const d = open();
+  for (const table of ['calendar_accounts', 'calendar_events']) d.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
+}
+
 export interface Stats {
   users: number;
   activeUsers: number;
@@ -194,5 +224,6 @@ export function getStats(): Stats {
 
 export function deleteUser(userId: string): void {
   const d = open();
+  deleteCalendarAccount(userId);
   for (const table of ['cards', 'watches', 'push_devices', 'users']) d.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
 }

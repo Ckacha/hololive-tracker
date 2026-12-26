@@ -135,7 +135,6 @@ def with_uploads(streams: list[dict], cards: list[Card]) -> list[dict]:
         log.warning("Holodex uploads fetch failed: %s", e)
         return streams
 
-
 def notify_followers(streams: list[dict]) -> None:
     now = datetime.now(timezone.utc)
     with closing(connect()) as db:
