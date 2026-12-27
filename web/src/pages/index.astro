@@ -1,19 +1,18 @@
 ---
-import GoogleCalendar from '../components/GoogleCalendar.astro';
+import AccountRow from '../components/AccountRow.astro';
 import NotificationCard from '../components/NotificationCard.astro';
 import PushToggle from '../components/PushToggle.astro';
 import Layout from '../layouts/Layout.astro';
-import { getCards } from '../lib/db';
-import { missingAuthSettings, VAPID_PUBLIC_KEY } from '../lib/env';
+import { getCards, hasEmail } from '../lib/db';
+import { emailReady, missingAuthSettings, VAPID_PUBLIC_KEY } from '../lib/env';
 import { googleReady, isConnected } from '../lib/google';
 import { getMemberGroups, type MemberGroup } from '../lib/members';
 import { getSession } from '../lib/session';
-import { manageAppsUrl } from '../lib/slack';
 
 const user = getSession(Astro.cookies);
 const missing = missingAuthSettings();
 const cards = user ? getCards(user.userId) : [];
-const usesCalendar = cards.some((c) => !c.paused && c.sendTo.includes('calendar'));
+const uses = (service: string) => cards.some((c) => !c.paused && c.sendTo.includes(service));
 
 let groups: MemberGroup[] = [];
 let membersError = false;
@@ -32,6 +31,8 @@ const DONE: Record<string, string> = {
 	paused: 'Card paused.',
 	resumed: 'Card resumed.',
 	deleted: 'Card deleted.',
+	email: 'Email connected. Alerts go to your Slack account\'s address.',
+	'email-off': 'Email disconnected.',
 	calendar: 'Google Calendar connected.',
 	'calendar-off': 'Google Calendar disconnected.',
 };
@@ -43,6 +44,7 @@ const errors: Record<string, string> = {
 	state: 'Sign-in has expired. Try again.',
 	workspace: 'That Slack workspace isn\'t the one the bot lives in.',
 	slack: 'Slack sign-in failed. Check the server log.',
+	email: 'Email wasn\'t connected because Slack didn\'t share a confirmed address.',
 	google: 'Connecting Google Calendar failed. Try again.',
 	'google-denied': 'Google Calendar wasn\'t connected because it didn\'t get permission.',
 	'google-cleanup': 'Google Calendar is disconnected, but the Hololive calendar couldn\'t be deleted. You can delete it in Google Calendar.',
@@ -85,12 +87,20 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 							: <div class="cards">{cards.map((c) => <NotificationCard card={c} members={members} />)}</div>}
 					</section>
 
-					{(VAPID_PUBLIC_KEY || googleReady) && (
+					{(VAPID_PUBLIC_KEY || emailReady || googleReady) && (
 						<section>
 							<h2>Connections</h2>
 							<div class="services">
 								{VAPID_PUBLIC_KEY && <PushToggle />}
-								{googleReady && <GoogleCalendar connected={isConnected(user.userId)} used={usesCalendar} />}
+								{emailReady && (
+									<AccountRow name="Email" id="email" connected={hasEmail(user.userId)} used={uses('email')}
+										connectUrl="/auth/slack?email" disconnectUrl="/email/disconnect" />
+								)}
+								{googleReady && (
+									<AccountRow name="Google Calendar" id="gcal" connected={isConnected(user.userId)} used={uses('calendar')}
+										connectUrl="/calendar/connect" disconnectUrl="/calendar/disconnect"
+										warning="Disconnect? This also deletes the Hololive calendar from your Google account." />
+								)}
 							</div>
 						</section>
 					)}
@@ -104,11 +114,6 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 				</>
 			)
 		}
-
-		<footer>
-			<a href="/privacy">Privacy</a>
-			{user && <span>To delete your account, remove this app in Slack's <a href={manageAppsUrl()}>Manage apps</a>.</span>}
-		</footer>
 	</main>
 </Layout>
 
@@ -220,31 +225,12 @@ const error = errors[Astro.url.searchParams.get('error') ?? ''];
 
 	.services {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 1.1rem;
 		margin-top: 1rem;
 		padding: 1.1rem;
 		border-radius: 0.75rem;
 		background: var(--surface);
-	}
-
-	footer {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.4rem 1.5rem;
-		margin-top: 4rem;
-		padding-top: 1rem;
-		border-top: 1px solid var(--border);
-		color: var(--muted);
-		font-size: 0.9rem;
-	}
-
-	footer a {
-		color: var(--blue);
-	}
-
-	footer a:focus-visible {
-		outline: 2px solid var(--gold);
-		outline-offset: 2px;
 	}
 
 	.bar {

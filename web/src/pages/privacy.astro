@@ -1,6 +1,7 @@
 ---
 // google auth yippieeeeee
 import Layout from '../layouts/Layout.astro';
+import { manageAppsUrl } from '../lib/slack';
 ---
 
 <Layout title="Privacy · Hololive Tracker">
@@ -19,6 +20,7 @@ import Layout from '../layouts/Layout.astro';
 			<li><strong>Your cards:</strong> the members, times and filters you pick.</li>
 			<li><strong>Alerts:</strong> which ones you were sent, for about 14 days, so you don't get repeats.</li>
 			<li><strong>Browser notifications, if you turn them on:</strong> the address and keys your browser gives out for sending them.</li>
+			<li><strong>Email, if you connect it:</strong> your Slack account's email address.</li>
 			<li>
 				<strong>Google Calendar, if you connect it:</strong> an access token, the ID of the calendar the app made, and
 				the stream events it added.
@@ -39,7 +41,7 @@ import Layout from '../layouts/Layout.astro';
 
 		<h2>Who else handles it</h2>
 		<p>
-			Messages go through Slack, calendar events go through Google, and browser notifications go through your browser's
+			Messages go through Slack, emails go through Resend, calendar events go through Google, and browser notifications go through your browser's
 			push service. Stream info comes from Holodex, which isn't sent anything about you.
 		</p>
 
@@ -49,7 +51,8 @@ import Layout from '../layouts/Layout.astro';
 				<strong>Google Calendar:</strong> press Disconnect on the home page. That deletes the Hololive calendar and the
 				app's access. You can also remove access in your <a href="https://myaccount.google.com/connections">Google Account</a>.
 			</li>
-			<li><strong>Everything:</strong> remove the app's authorization in Slack, and your account, cards and connections are deleted.</li>
+			<li><strong>Email:</strong> press Disconnect on the home page, and your address is deleted.</li>
+			<li><strong>Everything:</strong> remove this app in Slack's <a href={manageAppsUrl()}>Manage apps</a>, and your account, cards and connections are deleted.</li>
 			<li>Copies can stay in server backups and logs for a while after that.</li>
 		</ul>
 

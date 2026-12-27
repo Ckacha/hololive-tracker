@@ -1,4 +1,6 @@
 import { cardPhrases, type CardInput } from './cards';
+import { claimEmail } from './db';
+import { EMAIL_FROM, emailReady, RESEND_API_KEY, SITE_URL } from './env';
 
 export type CardChange = 'saved' | 'paused' | 'resumed' | 'deleted';
 
@@ -47,4 +49,39 @@ export function confirmation(change: CardChange, title: string, card: CardInput,
     card: `*${title}*`,
     when: cardPhrases(card, (id) => id).when,
   });
+}
+
+const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+async function sendEmail(userId: string, subject: string, lines: string[]): Promise<void> {
+  const address = emailReady && claimEmail(userId);
+  if (!address) return;
+  const all = [...lines, `Change your cards or turn off email at ${SITE_URL}`];
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json', 'User-Agent': 'hololive-tracker' },
+    body: JSON.stringify({
+      from: EMAIL_FROM,
+      to: [address],
+      subject,
+      text: all.join('\n\n'),
+      html: `<div style="font-family:sans-serif;max-width:480px">${all.map((l) => `<p>${escapeHtml(l)}</p>`).join('')}</div>`,
+    }),
+  });
+  if (!res.ok) throw new Error(`Resend: ${res.status} ${await res.text()}`);
+}
+
+export function emailCardSaved(userId: string, title: string, card: CardInput, nameOf: (id: string) => string): Promise<void> {
+  const p = cardPhrases(card, nameOf);
+  return sendEmail(userId, `Card saved: ${title}`, [
+    `Your ${title} card is saved, and its alerts will come to this address.`,
+    `Tell me about ${p.what} from ${p.who}, checking ${p.where}. Send it ${p.when} by ${p.how}.${p.only && ` ${p.only}.`}`,
+  ]);
+}
+
+export function emailConnected(userId: string, cardTitles: string[]): Promise<void> {
+  return sendEmail(userId, 'Email alerts are on', [
+    'Hololive Tracker will send alerts to this address.',
+    cardTitles.length ? `Cards that use email: ${cardTitles.join('; ')}` : 'Pick Email on a card to start getting them.',
+  ]);
 }

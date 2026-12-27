@@ -25,6 +25,7 @@ export const TOPICS = [
 export const SEND_TO = [
   { key: 'slack', label: 'Slack DM', phrase: 'Slack DM' },
   { key: 'push', label: 'Browser notification', phrase: 'browser notification' },
+  { key: 'email', label: 'Email', phrase: 'email' },
   { key: 'calendar', label: 'Google Calendar', phrase: 'Google Calendar' },
 ] as const;
 

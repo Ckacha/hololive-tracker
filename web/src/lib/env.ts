@@ -21,6 +21,9 @@ export const SLACK_SIGNING_SECRET = envSetting('SLACK_SIGNING_SECRET');
 export const SITE_URL = envSetting('SITE_URL').replace(/\/$/, '');
 export const GOOGLE_CLIENT_ID = envSetting('GOOGLE_CLIENT_ID');
 export const GOOGLE_CLIENT_SECRET = envSetting('GOOGLE_CLIENT_SECRET');
+export const RESEND_API_KEY = envSetting('RESEND_API_KEY');
+export const EMAIL_FROM = envSetting('EMAIL_FROM');
+export const emailReady = Boolean(RESEND_API_KEY && EMAIL_FROM);
 const vapidPrivateKey = envSetting('VAPID_PRIVATE_KEY');
 
 function vapidPublicKey(): string {
@@ -38,10 +41,10 @@ export const DB_FILE = resolve(REPO_ROOT, process.env.DB_FILE ?? 'tracker.db');
 
 export function missingAuthSettings(): string[] {
   const missing: string[] = [];
-  const p = BOT_ENV.toUpperCase();
-  if (!SLACK_CLIENT_ID) missing.push(`${p}_SLACK_CLIENT_ID`);
-  if (!SLACK_CLIENT_SECRET) missing.push(`${p}_SLACK_CLIENT_SECRET`);
-  if (!SITE_URL) missing.push(`${p}_SITE_URL`);
+  const p = BOT_ENV === 'prod' ? '' : `${BOT_ENV.toUpperCase()}_`;
+  if (!SLACK_CLIENT_ID) missing.push(`${p}SLACK_CLIENT_ID`);
+  if (!SLACK_CLIENT_SECRET) missing.push(`${p}SLACK_CLIENT_SECRET`);
+  if (!SITE_URL) missing.push(`${p}SITE_URL`);
   if (SESSION_SECRET.length < 32) missing.push('SESSION_SECRET (32+ random characters)');
   return missing;
 }

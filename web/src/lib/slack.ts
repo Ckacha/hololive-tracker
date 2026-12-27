@@ -4,10 +4,10 @@ import type { Stats } from './db';
 import type { SlackUser } from './session';
 
 export const REDIRECT_URI = `${SITE_URL}/auth/callback`;
-export function authorizeUrl(state: string, nonce: string): string {
+export function authorizeUrl(state: string, nonce: string, withEmail = false): string {
   const params = new URLSearchParams({
     response_type: 'code',
-    scope: 'openid profile',
+    scope: withEmail ? 'openid profile email' : 'openid profile',
     client_id: SLACK_CLIENT_ID,
     redirect_uri: REDIRECT_URI,
     state,
@@ -23,7 +23,7 @@ async function slackApi(method: string, init: RequestInit): Promise<any> {
   return data;
 }
 
-export async function userFromCode(code: string): Promise<{ user: SlackUser; teamDomain?: string }> {
+export async function userFromCode(code: string): Promise<{ user: SlackUser; teamDomain?: string; email?: string }> {
   const token = await slackApi('openid.connect.token', {
     body: new URLSearchParams({
       grant_type: 'authorization_code',
@@ -44,6 +44,7 @@ export async function userFromCode(code: string): Promise<{ user: SlackUser; tea
       picture: info['https://slack.com/user_image_192'] ?? info.picture,
     },
     teamDomain: info['https://slack.com/team_domain'],
+    email: info.email_verified ? info.email : undefined,
   };
 }
 

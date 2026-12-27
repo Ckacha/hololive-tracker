@@ -53,4 +53,15 @@ const { name, on, ...attributes } = Astro.props;
 	.service :global(.btn) {
 		flex: none;
 	}
+
+	@media (max-width: 30rem) {
+		.service {
+			gap: 0.5rem;
+		}
+
+		.service :global(.btn) {
+			padding-inline: 0.7rem;
+			font-size: 0.85rem;
+		}
+	}
 </style>

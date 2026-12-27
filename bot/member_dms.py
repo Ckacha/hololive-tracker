@@ -6,13 +6,14 @@ from datetime import datetime, timedelta, timezone
 from bot.cards import Card, match
 from bot.config import DB_FILE, ROOT
 from bot.holodex import channel_name, fetch_uploads, is_long_running, parse_time, scheduled_start, video_type
+from bot.mail import send_email
 from bot.push import send_push
 from bot.slack_bot import format_when, post_message
 
 log = logging.getLogger("tracker")
 
 KEEP_SENT_DAYS = 14
-SENT_PREFIX = {"slack": "", "push": "push:"} 
+SENT_PREFIX = {"slack": "", "push": "push:", "email": "email:"} 
 UPLOAD_MAX_AGE = timedelta(hours=24)
 MIGRATIONS = sorted((ROOT / "migrations").glob("*.sql"))
 
@@ -100,6 +101,18 @@ def build_push(video: dict, guests: list[str], kinds: set[str]) -> dict:
     }
 
 
+def build_alert_email(video: dict, guests: list[str], kinds: set[str]) -> dict:
+    url = f"https://www.youtube.com/watch?v={video['id']}"
+    when = format_when(video).split(" (")[0] if video.get("status") == "upcoming" else ""
+    return {
+        "headline": build_headline(video, guests, kinds),
+        "title": video.get("title") or url,
+        "when": when,
+        "url": url,
+        "image": f"https://i.ytimg.com/vi/{video['id']}/hqdefault.jpg",
+    }
+
+
 def build_dm(user_id: str, video: dict, guests: list[str], kinds: set[str], card_names: list[str]) -> dict:
     url = f"https://www.youtube.com/watch?v={video['id']}"
     title = video.get("title") or url
@@ -176,6 +189,8 @@ def notify_via(channel: str, db: sqlite3.Connection, user_id: str, due: list[tup
     guests = [] if any(not g for _, g, _ in due) else list(dict.fromkeys(n for _, g, _ in due for n in g))
     if channel == "push":
         ok = send_push(db, user_id, build_push(video, guests, kinds))
+    elif channel == "email":
+        ok = send_email(db, user_id, build_alert_email(video, guests, kinds), f"{vid}:{','.join(sorted(kinds))}", now)
     else:
         names = list(dict.fromkeys(card.name for card, _, _ in due if card.name))
         ok = post_message(build_dm(user_id, video, guests, kinds, names))

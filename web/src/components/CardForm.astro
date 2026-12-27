@@ -1,7 +1,7 @@
 ---
 import '../styles/cards.css';
 import { cardPhrases, SEND_TO, SOURCES, TOPICS, TYPES, type CardInput } from '../lib/cards';
-import { VAPID_PUBLIC_KEY } from '../lib/env';
+import { emailReady, VAPID_PUBLIC_KEY } from '../lib/env';
 import { googleReady } from '../lib/google';
 import type { MemberGroup } from '../lib/members';
 import { JAPANESE_NAMES, searchText } from '../lib/search';
@@ -14,9 +14,10 @@ interface Props {
 	groups: MemberGroup[];
 	isNew: boolean;
 	calendarConnected: boolean;
+	emailConnected: boolean;
 }
-const { card, groups, isNew, calendarConnected } = Astro.props;
-const available: Record<string, boolean> = { slack: true, push: Boolean(VAPID_PUBLIC_KEY), calendar: googleReady };
+const { card, groups, isNew, calendarConnected, emailConnected } = Astro.props;
+const available: Record<string, boolean> = { slack: true, push: Boolean(VAPID_PUBLIC_KEY), email: emailReady, calendar: googleReady };
 const sendOptions = SEND_TO.filter((s) => available[s.key]);
 const names = new Map(groups.flatMap((g) => g.members.map((m) => [m.id, m.name] as const)));
 ---
@@ -91,7 +92,11 @@ const names = new Map(groups.flatMap((g) => g.members.map((m) => [m.id, m.name] 
 			))}
 		</div>
 		{VAPID_PUBLIC_KEY && <div class="push-setup"><PushToggle /></div>}
-		<p class="calendar-note">
+		<p class="note email-note">
+			Email goes to your Slack account's address, up to 25 a day.
+			{!emailConnected && ' You\'ll be asked to share it after you save.'}
+		</p>
+		<p class="note calendar-note">
 			Google Calendar gets an event for each livestream or premiere once it's scheduled. The times you picked become its reminders.
 			{!calendarConnected && ' You\'ll connect your Google account after you save.'}
 		</p>
@@ -152,6 +157,7 @@ const names = new Map(groups.flatMap((g) => g.members.map((m) => [m.id, m.name] 
 		one('.uploads').hidden = !hasUploads(card);
 		const pushSetup = form.querySelector<HTMLElement>('.push-setup');
 		if (pushSetup) pushSetup.hidden = !card.sendTo.includes('push');
+		one('.email-note').hidden = !card.sendTo.includes('email');
 		one('.calendar-note').hidden = !card.sendTo.includes('calendar');
 		return phrases;
 	}
@@ -328,7 +334,7 @@ const names = new Map(groups.flatMap((g) => g.members.map((m) => [m.id, m.name] 
 		margin-top: 0.9rem;
 	}
 
-	.calendar-note {
+	.note {
 		margin: 0.9rem 0 0;
 		color: var(--muted);
 	}

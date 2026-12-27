@@ -1,0 +1,29 @@
+---
+import ServiceRow from './ServiceRow.astro';
+
+interface Props {
+	name: string;
+	id: string;
+	connected: boolean;
+	used: boolean;
+	connectUrl: string;
+	disconnectUrl: string;
+	warning?: string;
+}
+const { name, id, connected, used, connectUrl, disconnectUrl, warning } = Astro.props;
+---
+
+<ServiceRow name={name} id={id} on={connected}>
+	{!connected && used && <p slot="status" class="attention">One of your cards needs this</p>}
+	{connected ? (
+		<form method="post" action={disconnectUrl} onsubmit={warning && `return confirm(${JSON.stringify(warning)})`}>
+			<button class="btn" type="submit">Disconnect</button>
+		</form>
+	) : <a class="btn" href={connectUrl}>Connect</a>}
+</ServiceRow>
+
+<style>
+	p.attention {
+		color: var(--gold);
+	}
+</style>

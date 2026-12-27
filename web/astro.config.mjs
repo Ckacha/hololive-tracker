@@ -3,11 +3,16 @@ import { defineConfig } from 'astro/config';
 
 import node from '@astrojs/node';
 import basicSsl from '@vitejs/plugin-basic-ssl';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { SITE_URL } from './src/lib/env.ts';
+
+const cert = fileURLToPath(new URL('./.cert/localhost.crt', import.meta.url));
+const key = fileURLToPath(new URL('./.cert/localhost.key', import.meta.url));
+const hasCert = existsSync(cert) && existsSync(key);
 
 // https://astro.build/config
 export default defineConfig({
-  // Every page renders on request, so pages can read the login cookie.
   output: 'server',
   security: {
     allowedDomains: SITE_URL ? [{ hostname: new URL(SITE_URL).hostname, protocol: 'https' }] : [],
@@ -16,8 +21,7 @@ export default defineConfig({
     mode: 'standalone'
   }),
   vite: {
-    // Dev server runs on https://localhost:4321 with a self-signed cert,
-    // because Slack rejects http:// redirect URLs. Production uses the real domain's cert.
-    plugins: [basicSsl()]
+    plugins: hasCert ? [] : [basicSsl()],
+    server: hasCert ? { https: { cert, key } } : {},
   }
 });

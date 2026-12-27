@@ -12,6 +12,6 @@ Right now its mainly something that you can use to keep track of certain livestr
 ## Run it locally
 
 1. Install Python 3.11+ and Node 22.23+.
-2. Copy `.env.example` to `.env` and fill in your Holodex key and dev Slack app details.
+2. Copy `.env.example` to `.env` and fill in your Holodex key and Slack app details.
 3. Run `npm install`, `npm install --prefix web` and `python -m pip install -r requirements.txt`.
 4. Run `npm run dev`, then open https://localhost:4321.

@@ -40,6 +40,9 @@ def fetch_uploads() -> list[dict]:
     })
     return [v for v in recent if video_type(v) in ("video", "short")]
 
+def fetch_videos(video_ids: list[str]) -> list[dict]:
+    return _get("videos", {"id": ",".join(video_ids), "include": "live_info", "limit": "50"})
+
 def video_type(video: dict) -> str:
     topic = video.get("topic_id")
     if topic == "shorts":

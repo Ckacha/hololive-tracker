@@ -10,7 +10,7 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from bot.cards import Card, match
 from bot.config import GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SITE_URL
-from bot.holodex import channel_name, is_long_running, parse_time, scheduled_start
+from bot.holodex import channel_name, fetch_videos, is_long_running, parse_time, scheduled_start
 from bot.member_dms import connect, load_cards
 from bot.slack_bot import post_message
 
@@ -22,6 +22,8 @@ EVENT_LENGTH = timedelta(hours=1)
 MAX_REMINDERS = 5  
 MAX_CHANGES = 30 
 KEEP_DAYS = 14
+MAX_LOOKUPS = 50  # holodex limit? weird 55 worked but uh we gon be safe
+LOOKUP_DAYS = 2  
 
 _access_tokens: dict[str, tuple[str, str, float]] = {}
 
@@ -146,6 +148,35 @@ def sync_user(db: sqlite3.Connection, account: sqlite3.Row, wanted: dict, now: d
         db.commit()
         log.info("GCAL  removed %s %s", user_id, video_id)
 
+def find_ended(db: sqlite3.Connection, streams: list[dict], now: datetime) -> dict[str, tuple[datetime, datetime]]:
+    listed = {v.get("id") for v in streams}  
+    rows = db.execute(
+        "SELECT DISTINCT video_id FROM calendar_events WHERE ended = 0 AND starts_at > ? ORDER BY starts_at",
+        ((now - timedelta(days=LOOKUP_DAYS)).isoformat(),),
+    )
+    waiting = [r["video_id"] for r in rows if r["video_id"] not in listed][:MAX_LOOKUPS]
+    ended = {}
+    for video in fetch_videos(waiting) if waiting else []:
+        if video.get("start_actual") and video.get("end_actual"):
+            start, end = parse_time(video["start_actual"]), parse_time(video["end_actual"])
+            if end > start:
+                ended[video["id"]] = (start, end)
+    return ended
+
+def set_real_times(db: sqlite3.Connection, account: sqlite3.Row, ended: dict[str, tuple[datetime, datetime]]) -> None:
+    user_id = account["user_id"]
+    for row in db.execute("SELECT video_id FROM calendar_events WHERE user_id = ? AND ended = 0", (user_id,)).fetchall():
+        video_id = row["video_id"]
+        if video_id not in ended:
+            continue
+        start, end = ended[video_id]
+        call(account, "PATCH", event_id(video_id),
+             {"start": {"dateTime": start.isoformat()}, "end": {"dateTime": end.isoformat()}})
+        db.execute("UPDATE calendar_events SET ended = 1, starts_at = ? WHERE user_id = ? AND video_id = ?",
+                   (start.isoformat(), user_id, video_id))
+        db.commit()
+        log.info("GCAL  set real times %s %s", user_id, video_id)
+
 def disconnect(db: sqlite3.Connection, account: sqlite3.Row, calendar_gone: bool) -> None:
     user_id = account["user_id"]
     same = (user_id, account["refresh_token"])  
@@ -170,9 +201,15 @@ def sync_calendars(streams: list[dict]) -> None:
     now = datetime.now(timezone.utc)
     with closing(connect()) as db:
         cards = load_cards(db)
+        try:
+            ended = find_ended(db, streams, now)
+        except Exception as e:
+            log.warning("Couldn't look up finished streams, trying again next poll: %s", e)
+            ended = {}
         for account in db.execute("SELECT * FROM calendar_accounts WHERE refresh_token != ''").fetchall():
             mine = [c for c in cards if c.user_id == account["user_id"]]
             try:
+                set_real_times(db, account, ended)
                 sync_user(db, account, wanted_events(streams, mine), now)
             except (Disconnected, CalendarGone) as e:
                 disconnect(db, account, isinstance(e, CalendarGone))

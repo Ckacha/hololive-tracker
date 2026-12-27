@@ -6,7 +6,7 @@ import sys
 import time
 from datetime import datetime, timezone
 
-from bot import gcal, member_dms, push, slack_bot
+from bot import gcal, mail, member_dms, push, slack_bot
 from bot.config import (
     API_KEY, BOT_ENV, DOWNLOAD_DIR, LEAD_MINUTES, MAX_ATTEMPTS, ORG,
     POLL_SECONDS, RECORD, RECORD_ALL_KARAOKE, ROOT, STATE_FILE,
@@ -19,7 +19,7 @@ log = logging.getLogger("tracker")
 def load_state() -> dict:
     if STATE_FILE.exists():
         return json.loads(STATE_FILE.read_text(encoding="utf-8"))
-    return {"done": {}, "attempts": {}, "notified": {}, "notified_live": {}}
+    return {"done": {}, "attempts": {}, "notified_live": {}}
 
 def save_state(state: dict) -> None:
     tmp = STATE_FILE.with_suffix(".tmp")
@@ -27,17 +27,13 @@ def save_state(state: dict) -> None:
     tmp.replace(STATE_FILE)
 
 def notify_channel(video: dict, state: dict) -> None:
-    """Post an unarchived karaoke twice: when Holodex first lists it, and when it goes live (with a ping)."""
+    """Post an unarchived karaoke once, with a ping, when it goes live."""
     vid = video["id"]
-    live = video.get("status") == "live"
-    if not is_unarchived(video) or vid in state["notified_live" if live else "notified"]:
+    if video.get("status") != "live" or not is_unarchived(video) or vid in state["notified_live"]:
         return
-    if not slack_bot.notify_karaoke(video, should_record(video), ping=live):
+    if not slack_bot.notify_karaoke(video, should_record(video), ping=True):
         return
-    now = datetime.now(timezone.utc).isoformat()
-    state["notified"].setdefault(vid, now)
-    if live:
-        state["notified_live"][vid] = now
+    state["notified_live"][vid] = datetime.now(timezone.utc).isoformat()
     save_state(state)
 
 def git_version() -> str:
@@ -61,7 +57,6 @@ def main() -> None:
         DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
     state = load_state()
-    state.setdefault("notified", {})
     state.setdefault("notified_live", {})
     active: dict[str, subprocess.Popen] = {}
     stopping = False
@@ -80,6 +75,7 @@ def main() -> None:
     log.info("Starting up, %s bot, version %s", BOT_ENV, version)
     log.info("Browser push: %s", push.status())
     log.info("Google Calendar: %s", gcal.status())
+    log.info("Email: %s", mail.status())
     if BOT_ENV != "prod":
         slack_bot.notify_startup(version)
     if RECORD:

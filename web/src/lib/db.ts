@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -8,6 +9,7 @@ import type { SlackUser } from './session';
 export const MAX_CARDS = 50;
 
 const MAX_PUSH_DEVICES = 10;
+const MAX_EMAILS_PER_DAY = 25; // same as MAX_PER_DAY in bot/mail.py
 const MIGRATIONS = resolve(REPO_ROOT, 'migrations');
 
 let db: DatabaseSync | undefined;
@@ -206,6 +208,38 @@ export function deleteCalendarAccount(userId: string): void {
   for (const table of ['calendar_accounts', 'calendar_events']) d.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
 }
 
+export function hasEmail(userId: string): boolean {
+  return open().prepare('SELECT 1 FROM email_accounts WHERE user_id = ?').get(userId) !== undefined;
+}
+
+export function saveEmail(user: SlackUser, address: string): void {
+  const d = open();
+  ensureUser(d, user);
+  d.prepare(`
+    INSERT INTO email_accounts (user_id, address, connected_at) VALUES (?, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET address = excluded.address, connected_at = excluded.connected_at
+  `).run(user.userId, address, new Date().toISOString());
+}
+
+export function deleteEmail(userId: string): void {
+  open().prepare('DELETE FROM email_accounts WHERE user_id = ?').run(userId);
+}
+
+export function claimEmail(userId: string): string | undefined {
+  const d = open();
+  const row = d.prepare('SELECT address FROM email_accounts WHERE user_id = ?').get(userId) as { address: string } | undefined;
+  if (!row) return undefined;
+  const now = new Date().toISOString();
+  const { sent } = d.prepare(`
+    SELECT COUNT(*) AS sent FROM (SELECT DISTINCT video_id, sent_at FROM sent_dms
+    WHERE user_id = ? AND kind LIKE 'email:%' AND sent_at >= ?)
+  `).get(userId, now.slice(0, 10)) as { sent: number };
+  if (sent >= MAX_EMAILS_PER_DAY) return undefined;
+  d.prepare('INSERT INTO sent_dms (user_id, video_id, kind, sent_at) VALUES (?, ?, ?, ?)')
+    .run(userId, `card:${randomUUID()}`, 'email:card', now);
+  return row.address;
+}
+
 export interface Stats {
   users: number;
   activeUsers: number;
@@ -225,5 +259,5 @@ export function getStats(): Stats {
 export function deleteUser(userId: string): void {
   const d = open();
   deleteCalendarAccount(userId);
-  for (const table of ['cards', 'watches', 'push_devices', 'users']) d.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
+  for (const table of ['cards', 'watches', 'push_devices', 'email_accounts', 'users']) d.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
 }
