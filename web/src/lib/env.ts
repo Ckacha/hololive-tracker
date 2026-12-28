@@ -18,6 +18,7 @@ export const SLACK_CLIENT_ID = envSetting('SLACK_CLIENT_ID');
 export const SLACK_CLIENT_SECRET = envSetting('SLACK_CLIENT_SECRET');
 export const SLACK_BOT_TOKEN = envSetting('SLACK_BOT_TOKEN');
 export const SLACK_SIGNING_SECRET = envSetting('SLACK_SIGNING_SECRET');
+export const OWNER_SLACK_ID = envSetting('OWNER_SLACK_ID');
 export const SITE_URL = envSetting('SITE_URL').replace(/\/$/, '');
 export const GOOGLE_CLIENT_ID = envSetting('GOOGLE_CLIENT_ID');
 export const GOOGLE_CLIENT_SECRET = envSetting('GOOGLE_CLIENT_SECRET');

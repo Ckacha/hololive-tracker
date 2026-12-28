@@ -33,15 +33,13 @@ def format_when(video: dict) -> str:
     hours, mins = divmod(mins, 60)
     return f"{stamp} (in {hours}h {mins}m)" if hours else f"{stamp} (in {mins}m)"
 
-def build_karaoke_message(video: dict, will_record: bool, ping: bool) -> dict:
+def build_karaoke_message(video: dict, ping: bool) -> dict:
     url = f"https://www.youtube.com/watch?v={video['id']}"
     member = channel_name(video)
     title = video.get("title") or url
     kind = "Unarchived karaoke" if is_unarchived(video) else "Karaoke"
     when = format_when(video)
     text = f":microphone: {kind}: *{member}*\n*When:* {when}\n<{url}|{title}>"
-    if will_record:
-        text += "\n:red_circle: Will be recorded"
     if ping and SLACK_PING_GROUP:
         text = f"<!subteam^{SLACK_PING_GROUP}>\n{text}"
     return {
@@ -79,10 +77,10 @@ def post_message(payload: dict) -> bool:
         return False
     return True
 
-def notify_karaoke(video: dict, will_record: bool, ping: bool = False) -> bool:
+def notify_karaoke(video: dict, ping: bool = False) -> bool:
     if not enabled():
         return True
-    if not post_message(build_karaoke_message(video, will_record, ping)):
+    if not post_message(build_karaoke_message(video, ping)):
         return False
     log.info("SLACK %s", video["id"])
     return True 
@@ -106,4 +104,4 @@ def send_test_message() -> bool:
     upcoming = [v for v in streams if (scheduled_start(v) or now) > now]
     candidates = upcoming or [v for v in streams if not is_long_running(v)] or streams
     video = min(candidates, key=lambda v: scheduled_start(v) or now)
-    return notify_karaoke(video, will_record=False)
+    return notify_karaoke(video)

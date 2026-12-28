@@ -1,5 +1,7 @@
+import { execFile } from 'node:child_process';
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { SITE_URL, SLACK_BOT_TOKEN, SLACK_CLIENT_ID, SLACK_CLIENT_SECRET, SLACK_SIGNING_SECRET } from './env';
+import { promisify } from 'node:util';
+import { OWNER_SLACK_ID, REPO_ROOT, SITE_URL, SLACK_BOT_TOKEN, SLACK_CLIENT_ID, SLACK_CLIENT_SECRET, SLACK_SIGNING_SECRET } from './env';
 import type { Stats } from './db';
 import type { SlackUser } from './session';
 
@@ -101,6 +103,23 @@ export function isHelpRequest(text: string): boolean {
 
 export function isStatsRequest(text: string): boolean {
   return /\bstats\b/i.test(text);
+}
+
+export function isTransferRequest(text: string, userId: string): boolean {
+  return Boolean(OWNER_SLACK_ID) && userId === OWNER_SLACK_ID && /^\s*transfer\b/i.test(text);
+}
+
+const run = promisify(execFile);
+
+export async function requestTransfer(): Promise<string> {
+  const python = process.platform === 'win32' ? 'python' : 'python3';
+  try {
+    const { stdout } = await run(python, ['-m', 'recorder.transfer', 'request'], { cwd: REPO_ROOT, timeout: 15_000 });
+    return stdout.trim();
+  } catch (e) {
+    console.error('Transfer request failed:', e);
+    return ':x: Couldn\'t start the transfer. The site\'s log says why.';
+  }
 }
 
 export function statsText({ users, activeUsers, activeCards }: Stats): string {

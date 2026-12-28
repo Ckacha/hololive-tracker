@@ -1,9 +1,10 @@
 import type { APIRoute } from 'astro';
 import { deleteUser, getStats } from '../../lib/db';
 import { disconnectGoogle } from '../../lib/google';
-import { NOT_HELP_TEXT, helpText, isFromSlack, isHelpRequest, isStatsRequest, sendDm, statsText } from '../../lib/slack';
+import { NOT_HELP_TEXT, helpText, isFromSlack, isHelpRequest, isStatsRequest, isTransferRequest, requestTransfer, sendDm, statsText } from '../../lib/slack';
 
-function replyTo(text: string): string {
+async function replyTo(text: string, userId: string): Promise<string> {
+  if (isTransferRequest(text, userId)) return requestTransfer();
   if (isStatsRequest(text)) return statsText(getStats());
   return isHelpRequest(text) ? helpText() : NOT_HELP_TEXT;
 }
@@ -26,7 +27,7 @@ export const POST: APIRoute = async ({ request }) => {
   const isUserDm =
     event?.type === 'message' && event.channel_type === 'im' && !event.bot_id && !event.subtype && event.user;
   if (payload.type === 'event_callback' && isUserDm) {
-    sendDm(event.user, replyTo(event.text ?? '')).catch((e) => console.error('DM reply failed:', e));
+    replyTo(event.text ?? '', event.user).then((reply) => sendDm(event.user, reply)).catch((e) => console.error('DM reply failed:', e));
   }
 
   if (payload.type === 'event_callback' && event?.type === 'tokens_revoked') {

@@ -7,19 +7,15 @@ import time
 from datetime import datetime, timezone
 
 from bot import gcal, mail, member_dms, push, slack_bot
-from bot.config import (
-    API_KEY, BOT_ENV, DOWNLOAD_DIR, LEAD_MINUTES, MAX_ATTEMPTS, ORG,
-    POLL_SECONDS, RECORD, RECORD_ALL_KARAOKE, ROOT, STATE_FILE,
-)
-from bot.holodex import fetch_streams, is_karaoke, is_long_running, is_unarchived, starts_within
-from bot.recorder import should_record, start_download
+from bot.config import API_KEY, BOT_ENV, ORG, POLL_SECONDS, ROOT, STATE_FILE
+from bot.holodex import fetch_streams, is_karaoke, is_long_running, is_unarchived
 
 log = logging.getLogger("tracker")
 
 def load_state() -> dict:
     if STATE_FILE.exists():
         return json.loads(STATE_FILE.read_text(encoding="utf-8"))
-    return {"done": {}, "attempts": {}, "notified_live": {}}
+    return {"notified_live": {}}
 
 def save_state(state: dict) -> None:
     tmp = STATE_FILE.with_suffix(".tmp")
@@ -31,7 +27,7 @@ def notify_channel(video: dict, state: dict) -> None:
     vid = video["id"]
     if video.get("status") != "live" or not is_unarchived(video) or vid in state["notified_live"]:
         return
-    if not slack_bot.notify_karaoke(video, should_record(video), ping=True):
+    if not slack_bot.notify_karaoke(video, ping=True):
         return
     state["notified_live"][vid] = datetime.now(timezone.utc).isoformat()
     save_state(state)
@@ -53,20 +49,15 @@ def main() -> None:
         sys.exit("HOLODEX_API_KEY is not set (put it in .env)")
     if "--test-slack" in sys.argv:
         sys.exit(0 if slack_bot.send_test_message() else "Slack post failed, see warning above")
-    if RECORD:
-        DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
     state = load_state()
     state.setdefault("notified_live", {})
-    active: dict[str, subprocess.Popen] = {}
     stopping = False
 
     def handle_stop(_signum, _frame):
         nonlocal stopping
         stopping = True
-        log.info("Stopping; letting %d download(s) finish up", len(active))
-        for p in active.values():
-            p.send_signal(signal.SIGINT)
+        log.info("Stopping")
 
     signal.signal(signal.SIGTERM, handle_stop)
     signal.signal(signal.SIGINT, handle_stop)
@@ -78,25 +69,9 @@ def main() -> None:
     log.info("Email: %s", mail.status())
     if BOT_ENV != "prod":
         slack_bot.notify_startup(version)
-    if RECORD:
-        log.info("Watching org=%s, dir=%s, record_all_karaoke=%s", ORG, DOWNLOAD_DIR, RECORD_ALL_KARAOKE)
-    else:
-        log.info("Watching org=%s, Slack notifications only (RECORD=false)", ORG)
+    log.info("Watching org=%s", ORG)
 
     while not stopping:
-        for vid, proc in list(active.items()):
-            code = proc.poll()
-            if code is None:
-                continue
-            del active[vid]
-            if code == 0:
-                state["done"][vid] = datetime.now(timezone.utc).isoformat()
-                log.info("DONE  %s", vid)
-            else:
-                state["attempts"][vid] = state["attempts"].get(vid, 0) + 1
-                log.warning("FAIL  %s exit=%s attempt=%d (see _logs/%s.log)", vid, code, state["attempts"][vid], vid)
-            save_state(state)
-
         try:
             streams = fetch_streams()
         except Exception as e:
@@ -114,12 +89,6 @@ def main() -> None:
             if not vid or is_long_running(video) or not is_karaoke(video):
                 continue
             notify_channel(video, state)
-            if not should_record(video) or vid in active or vid in state["done"]:
-                continue
-            if state["attempts"].get(vid, 0) >= MAX_ATTEMPTS:
-                continue
-            if starts_within(video, LEAD_MINUTES):
-                active[vid] = start_download(video)
 
         try:
             gcal.sync_calendars(streams)
@@ -131,7 +100,5 @@ def main() -> None:
                 break
             time.sleep(1)
 
-    for proc in active.values():
-        proc.wait()
     save_state(state)
 
