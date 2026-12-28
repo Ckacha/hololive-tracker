@@ -3,11 +3,9 @@ import sqlite3
 
 from dataclasses import dataclass
 from datetime import datetime
-from bot.config import ORG
-from bot.holodex import KARAOKE_WORDS, channel_name, contains_any, is_unarchived, parse_time, video_type
+from bot.holodex import KARAOKE_WORDS, channel_name, contains_any, is_member, is_unarchived, parse_time, video_type
 
 MEMBERS_ONLY_WORDS = ["members only", "member only", "membership", "メン限", "メンバー限定", "メンバーシップ限定"]
-UNLISTED_GROUPS = ("HOLOSTARS", "Official", "Misc", "mekPark")
 GENERIC_NAME_WORDS = {"ホロライブ", "チャンネル", "ちゃんねる", "公式"}
 JAPANESE_RUN = re.compile(r"[぀-ヿ㐀-鿿々ー]{2,}")
 
@@ -68,8 +66,7 @@ class Card:
     def follows(self, channel: dict) -> bool:
         if not self.everyone:
             return channel.get("id") in self.members
-        group = channel.get("suborg") or ""
-        return channel.get("org") == ORG and not any(g in group for g in UNLISTED_GROUPS)
+        return is_member(channel)
 
 
 def named_in_title(channel: dict, title: str) -> bool:

@@ -11,7 +11,7 @@ from bot.config import (
     API_KEY, DOWNLOAD_DIR, LEAD_MINUTES, LOW_SPACE_GB, MAX_ATTEMPTS, MIN_FREE_GB, ORG, OWNER_SLACK_ID,
     POLL_SECONDS, ROOT, SLACK_BOT_TOKEN, YTDLP_PATH,
 )
-from bot.holodex import channel_name, fetch_streams, is_long_running, is_unarchived, starts_within
+from bot.holodex import channel_name, fetch_streams, is_long_running, is_member, is_unarchived, starts_within
 from bot.slack_bot import post_message
 from recorder.job import STATE_FILE, has_started, missing_tools, read_json, work_dir, write_json
 
@@ -40,7 +40,6 @@ def tell_about(vid: str, state: dict, text: str) -> None:
     rec = state["recordings"][vid]
     tell(state, f"{text}\n{escape(rec['channel'])}: <https://www.youtube.com/watch?v={vid}|{escape(rec['title'])}>")
 
-
 def send_queued(state: dict) -> None:
     while state["unsent"]:
         if not post_message({"channel": OWNER_SLACK_ID, "text": state["unsent"][0], "unfurl_links": False}):
@@ -54,7 +53,7 @@ def check_space(state: dict) -> None:
     free = free_gb()
     if free < LOW_SPACE_GB and not state["low_space"]:
         state["low_space"] = True
-        tell(state, f":warning: Only {free:.0f} GB left on the server!!! Transfer soon vro"
+        tell(state, f":warning: Only {free:.0f} GB left on the server!!! Transfer soon vro. "
                     f"New recordings stop below {MIN_FREE_GB} GB.")
     elif free > LOW_SPACE_GB + 10:  
         state["low_space"] = False
@@ -123,6 +122,10 @@ def length(seconds: float) -> str:
     return f"{hours}h {minutes}m" if hours else f"{minutes}m"
 
 
+def storage(result: dict) -> str:
+    return f"{result['bytes'] / 1e9:.1f} GB. {free_gb():.0f} GB left."
+
+
 def check_job(vid: str, state: dict) -> None:
     rec = state["recordings"][vid]
     running = is_running(vid)
@@ -132,15 +135,15 @@ def check_job(vid: str, state: dict) -> None:
     elif running:
         if not rec.get("announced") and has_started(vid):
             rec["announced"] = True
-            tell_about(vid, state, ":red_circle: Recording started")
+            tell_about(vid, state, f":red_circle: Recording started on hakos. {free_gb():.0f} GB free.")
         return
     else:
         result = {"status": "failed", "error": "it was stopped before it finished"}
 
     if result["status"] == "saved":
-        size = f"{length(result['seconds'])}, {result['bytes'] / 1e9:.1f} GB"
+        size = f"It's {length(result['seconds'])} long and took {storage(result)}"
         log.info("SAVED %s | %s | %s", vid, result["file"], size)
-        tell_about(vid, state, f":white_check_mark: Download complete ({size}). {free_gb():.0f} GB left on the server.")
+        tell_about(vid, state, f":white_check_mark: Recording finished on hakos. {size}")
         finish(vid, state)
         shutil.rmtree(work_dir(vid), ignore_errors=True) 
         return
@@ -151,7 +154,7 @@ def check_job(vid: str, state: dict) -> None:
         rec["has_part"] = True
         part = f"{length(result['seconds'])} of about {length(result['expected'])}"
         log.warning("SHORT %s | %s | %s", vid, result["file"], part)
-        tell_about(vid, state, f":warning: Only part of the stream was recorded ({part}). I kept that part.")
+        tell_about(vid, state, f":warning: Only part of the stream was recorded ({part}). I kept that part, it took {storage(result)}")
     else:
         problem(vid, state, result["error"])
 
@@ -188,7 +191,7 @@ def check_streams(streams: list[dict], state: dict) -> None:
             give_up(vid, state)
 
     for vid, video in by_id.items():
-        if vid in state["done"] or not is_unarchived(video) or is_long_running(video):
+        if vid in state["done"] or not is_unarchived(video) or not is_member(video.get("channel", {})) or is_long_running(video):
             continue
         rec = recordings.get(vid)
         if rec and (rec["status"] == "running" or video.get("status") != "live"):

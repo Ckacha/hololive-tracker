@@ -13,6 +13,7 @@ UNARCHIVED_WORDS = [
     "アーカイブなし", "アーカイブ無し", "アーカイブ残りません", "アーカイブは残りません",
     "ノーアーカイブ", "非アーカイブ", "アーカイブ残らない",
 ]
+NOT_MEMBER_GROUPS = ("HOLOSTARS", "Official", "Misc", "mekPark")
 
 def _get(path: str, params: dict) -> list[dict]:
     url = f"{HOLODEX_URL}/{path}?{urllib.parse.urlencode(params)}"
@@ -89,6 +90,11 @@ def starts_within(video: dict, minutes: int) -> bool:
     if start is None:
         return False
     return (start - datetime.now(timezone.utc)).total_seconds() <= minutes * 60
+
+
+def is_member(channel: dict) -> bool:
+    group = channel.get("suborg") or ""
+    return channel.get("org") == ORG and not any(g in group for g in NOT_MEMBER_GROUPS)
 
 
 def channel_name(video: dict) -> str:
